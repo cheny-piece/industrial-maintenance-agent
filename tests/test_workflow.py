@@ -1,0 +1,46 @@
+import numpy as np
+from fastapi.testclient import TestClient
+from scipy.io import savemat
+
+from app import data, storage, workflow
+from app.main import app
+
+
+def test_analysis_and_review_persist_without_exposing_fault_label(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "analyses.db")
+    data.load_signal.cache_clear()
+    data.baseline.cache_clear()
+    savemat(tmp_path / "97.mat", {"X097_DE_time": np.ones(data.WINDOW_SIZE * 11) * 0.1})
+    savemat(tmp_path / "105.mat", {"X105_DE_time": np.ones(data.WINDOW_SIZE * 2) * 0.4})
+    evidence = [{"chunk_id": "p12-c1", "page_number": 12, "text": "Excessive vibration: inspect bearing fit."}]
+    monkeypatch.setattr(workflow, "search_vibration", lambda: evidence)
+    monkeypatch.setattr(workflow, "_request_report", lambda state: (
+        {"status": "anomaly", "observations": ["RMS 升高"], "possible_causes": [],
+         "recommended_checks": [{"text": "检查配合", "evidence_ids": ["p12-c1"]}], "limitations": []},
+        {"input_tokens": 10, "output_tokens": 10}, "test-model",
+    ))
+    try:
+        client = TestClient(app)
+        result = client.post("/api/analyses", json={"sample_id": "case-b"})
+        assert result.status_code == 201
+        body = result.json()
+        assert body["report"]["status"] == "anomaly"
+        assert "condition_label" not in str(body)
+        analysis_id = body["analysis_id"]
+        assert client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "confirmed"}).status_code == 201
+        assert client.get(f"/api/analyses/{analysis_id}").json()["review"]["decision"] == "confirmed"
+        assert client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "rejected"}).status_code == 409
+    finally:
+        data.load_signal.cache_clear()
+        data.baseline.cache_clear()
+
+
+def test_verify_rejects_fabricated_citation():
+    state = {"evidence": [{"chunk_id": "real"}], "report": {
+        "status": "anomaly", "observations": [], "possible_causes": [],
+        "recommended_checks": [{"text": "检查", "evidence_ids": ["invented"]}], "limitations": [],
+    }}
+    result = workflow.verify(state)
+    assert result["report"]["status"] == "insufficient_evidence"
+    assert result["report"]["recommended_checks"] == []

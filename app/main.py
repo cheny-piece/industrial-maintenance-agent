@@ -1,12 +1,37 @@
 """FastAPI entry point for sample inspection."""
 
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from app.data import SAMPLES, get_spec, sample_view
 from app.retrieval import search_vibration
+from app.storage import read_analysis, save_review
+from app.workflow import run_analysis
 
 
 app = FastAPI(title="Industrial Maintenance Agent", version="0.1.0")
+WEB_PATH = Path(__file__).resolve().parents[1] / "web" / "index.html"
+
+
+class AnalysisRequest(BaseModel):
+    sample_id: str
+    question: Optional[str] = Field(default=None, max_length=300)
+
+
+class ReviewRequest(BaseModel):
+    decision: str
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+@app.get("/")
+def index():
+    return FileResponse(WEB_PATH)
 
 
 def data_error(exc: Exception) -> HTTPException:
@@ -39,3 +64,46 @@ def read_vibration_evidence() -> list[dict]:
         return search_vibration()
     except (FileNotFoundError, ValueError, OSError) as exc:
         raise HTTPException(status_code=503, detail={"code": "index_unavailable", "message": str(exc)}) from exc
+
+
+@app.post("/api/analyses", status_code=201)
+def create_analysis(request: AnalysisRequest):
+    try:
+        spec = get_spec(request.sample_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail={"code": "invalid_sample", "message": request.sample_id}) from exc
+    question = request.question.strip() if request.question is not None else spec.default_question
+    if not question:
+        raise HTTPException(status_code=400, detail={"code": "invalid_question", "message": "问题不能为空"})
+    try:
+        result = run_analysis(request.sample_id, question)
+    except sqlite3.Error as exc:
+        raise HTTPException(status_code=503, detail={"code": "storage_failed", "message": "分析记录保存失败"}) from exc
+    if result["run_status"] == "failed":
+        status = 503 if result["error_code"] in ("data_unavailable", "index_unavailable", "missing_api_key") else 502
+        message = "请在本地 .env 配置 DEEPSEEK_API_KEY" if result["error_code"] == "missing_api_key" else "分析暂时不可用"
+        raise HTTPException(status_code=status, detail={"code": result["error_code"], "message": message, "analysis_id": result["analysis_id"]})
+    return result
+
+
+@app.get("/api/analyses/{analysis_id}")
+def get_analysis(analysis_id: str):
+    result = read_analysis(analysis_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail={"code": "analysis_not_found", "message": analysis_id})
+    return result
+
+
+@app.post("/api/analyses/{analysis_id}/review", status_code=201)
+def review_analysis(analysis_id: str, request: ReviewRequest):
+    if request.decision not in ("confirmed", "rejected"):
+        raise HTTPException(status_code=400, detail={"code": "invalid_decision", "message": request.decision})
+    result = read_analysis(analysis_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail={"code": "analysis_not_found", "message": analysis_id})
+    if result["run_status"] != "completed":
+        raise HTTPException(status_code=409, detail={"code": "analysis_not_completed", "message": analysis_id})
+    try:
+        return save_review(analysis_id, request.decision, request.note, datetime.now(timezone.utc).isoformat())
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail={"code": "already_reviewed", "message": analysis_id}) from exc
