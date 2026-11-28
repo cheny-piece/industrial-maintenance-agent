@@ -14,10 +14,14 @@ OUT = Path(__file__).resolve().parents[1] / "logs" / "feature_case_evaluation.js
 
 def latest_records() -> dict:
     with connect() as conn:
-        rows = conn.execute("SELECT payload FROM analyses ORDER BY created_at DESC").fetchall()
+        rows = conn.execute("""SELECT analyses.payload, reviews.decision, reviews.note, reviews.reviewed_at
+                               FROM analyses LEFT JOIN reviews USING (analysis_id)
+                               ORDER BY analyses.created_at DESC""").fetchall()
     records = {}
     for row in rows:
         item = json.loads(row["payload"])
+        item["review"] = ({"decision": row["decision"], "note": row["note"], "reviewed_at": row["reviewed_at"]}
+                          if row["decision"] else None)
         if item.get("input_kind") == "feature_metrics" and item["sample_id"] not in records:
             records[item["sample_id"]] = item
     return records
@@ -41,9 +45,12 @@ def evaluate(records: dict) -> dict:
         passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind and provenance_valid
         cases.append({"case_id": case_id, "analysis_id": item["analysis_id"], "status": report["status"],
                       "citations_valid": bool(cited), "label_blind_record": label_blind, "provenance_valid": provenance_valid, "pass": passed,
+                      "human_review": item["review"],
                       "claims_for_human_review": claims, "evidence_for_human_review": item["evidence"]})
+    reviewed = sum(bool(c.get("human_review") and c["human_review"].get("note")) for c in cases)
     return {"source": "https://zenodo.org/records/16842422", "evaluation_scope": "report structure and citations only; no independent device split or fault accuracy", "cases": cases,
-            "automatic_pass": all(c["pass"] for c in cases), "semantic_review": "pending_human_review"}
+            "automatic_pass": all(c["pass"] for c in cases), "human_review_coverage": f"{reviewed}/{len(cases)}",
+            "semantic_review": "recorded_for_all_cases" if reviewed == len(cases) else "pending_human_review"}
 
 
 def main() -> None:
@@ -56,7 +63,7 @@ def main() -> None:
     result = evaluate(latest_records())
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("automatic_pass", result["automatic_pass"], "completed", sum(c["pass"] for c in result["cases"]), "/", len(result["cases"]))
+    print("automatic_pass", result["automatic_pass"], "completed", sum(c["pass"] for c in result["cases"]), "/", len(result["cases"]), "human_review", result["human_review_coverage"])
     print(OUT)
     if not result["automatic_pass"]:
         raise SystemExit(1)
