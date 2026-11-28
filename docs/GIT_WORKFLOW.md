@@ -1,4 +1,4 @@
-# Git 工作流
+﻿# Git 工作流
 
 仓库使用 `main` 和 `develop` 两条长期分支。`main` 只接收可演示版本；`develop` 集成已完成的功能。每项工作从 `develop` 创建短期分支：`feature/<topic>`、`fix/<topic>` 或 `docs/<topic>`。
 
@@ -11,4 +11,4 @@
 
 API Key 通过环境变量或未追踪的 `.env` 注入。原始大数据、生成索引、运行日志和本地数据库不提交 Git；仅提交许可允许的小样例及下载说明。
 
-当前仓库已初始化，工作分支为 `develop`。远程仓库待创建后添加；在此之前不假定已发布到 GitHub。
+远程仓库为 `https://github.com/cheny-piece/industrial-maintenance-agent`，`main` 和 `develop` 均已推送。日常开发从 `develop` 创建任务分支。
