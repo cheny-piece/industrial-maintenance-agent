@@ -44,3 +44,5 @@ python -m scripts.build_index
 运行 `python -m scripts.fetch_open_data` 下载 [Zenodo 轴承状态数据集](https://zenodo.org/records/16842422)到 `data/raw/zenodo-bearing/`，脚本会校验官方 MD5。原始数据作者：Vasileios Vlachou、Theoklitos Karakatsanis、Stavros Vologiannidis、Dimitrios Efstathiou、Elisavet Karapalidou、Efstathios Antoniou、Agisilaos Efraimidis、Vassiliki Balaska、Eftychios Vlachou；DOI：10.5281/zenodo.16842422；许可：[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目没有修改下载的 CSV；使用或再分发时须保留作者、来源、许可证及修改说明。随后运行 `python -m scripts.evaluate_open_data`，审计结果保存在 `logs/open_data_audit.json`。
 
 该 CSV 有 21,645 行、7 种轴承状态，提供振动指标与温度，不提供原始波形。`GET /api/open-cases` 和页面“公开数据案例”区块展示每类一条接近该类 a-RMS 中位数的原始记录及公开标签。相邻行的特征高度重叠，且没有可用于跨设备划分的实验 ID，因此当前仅用作独立案例与数据质量研究，不把随机行切分的分类准确率作为诊断能力。现有 LangGraph 流程仍使用 CWRU 波形；两套数据的单位和阈值不混用。
+
+“探索排查方向”调用独立的 LangGraph 流程：只把该行五个指标交给 DeepSeek，不传公开标签；检索 SKF 手册后生成有引用的待检查方向，不做异常阈值判断。`POST /api/open-cases/{case_id}/analyses` 创建并保存报告。运行 `python -m scripts.evaluate_feature_cases --live` 可对 7 条固定案例重新调用 DeepSeek，去掉 `--live` 则复核已保存报告，结果在 `logs/feature_case_evaluation.json`。评估只检查结构、引用和标签隔离；语义需人工复核，结果不能解释为故障分类准确率。

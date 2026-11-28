@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.data import SAMPLES, get_spec, sample_view
-from app.open_cases import case_catalog
+from app.open_cases import case_catalog, get_case
+from app.feature_workflow import run_feature_analysis
 from app.retrieval import search_vibration
 from app.storage import read_analysis, save_review
 from app.workflow import run_analysis
@@ -65,6 +66,24 @@ def list_open_cases() -> list[dict]:
         return case_catalog()
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
+
+
+@app.post("/api/open-cases/{case_id}/analyses", status_code=201)
+def create_open_case_analysis(case_id: str):
+    try:
+        get_case(case_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail={"code": "case_not_found", "message": case_id}) from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise data_error(exc) from exc
+    try:
+        result = run_feature_analysis(case_id)
+    except sqlite3.Error as exc:
+        raise HTTPException(status_code=503, detail={"code": "storage_failed", "message": "分析记录保存失败"}) from exc
+    if result["run_status"] == "failed":
+        status = 503 if result["error_code"] == "missing_api_key" else 502
+        raise HTTPException(status_code=status, detail={"code": result["error_code"], "message": "指标分析暂时不可用", "analysis_id": result["analysis_id"]})
+    return result
 
 
 @app.get("/api/evidence/vibration")

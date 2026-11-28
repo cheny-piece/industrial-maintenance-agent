@@ -1,0 +1,64 @@
+"""Evaluate label-blind feature reports; this is not a fault accuracy benchmark."""
+
+import argparse
+import json
+from pathlib import Path
+
+from app.feature_workflow import run_feature_analysis
+from app.open_cases import case_catalog
+from app.storage import connect
+
+
+OUT = Path(__file__).resolve().parents[1] / "logs" / "feature_case_evaluation.json"
+
+
+def latest_records() -> dict:
+    with connect() as conn:
+        rows = conn.execute("SELECT payload FROM analyses ORDER BY created_at DESC").fetchall()
+    records = {}
+    for row in rows:
+        item = json.loads(row["payload"])
+        if item.get("input_kind") == "feature_metrics" and item["sample_id"] not in records:
+            records[item["sample_id"]] = item
+    return records
+
+
+def evaluate(records: dict) -> dict:
+    cases = []
+    for source in case_catalog():
+        case_id = source["case_id"]
+        item = records.get(case_id)
+        if item is None or item["run_status"] != "completed":
+            cases.append({"case_id": case_id, "pass": False, "reason": "missing_completed_analysis"})
+            continue
+        report = item["report"]
+        allowed = {e["chunk_id"] for e in item["evidence"]}
+        claims = report["possible_causes"] + report["recommended_checks"]
+        cited = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= allowed for x in claims)
+        label_blind = "published_label" not in item and "published_state" not in item
+        passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind
+        cases.append({"case_id": case_id, "analysis_id": item["analysis_id"], "status": report["status"],
+                      "citations_valid": bool(cited), "label_blind_record": label_blind, "pass": passed,
+                      "claims_for_human_review": claims, "evidence_for_human_review": item["evidence"]})
+    return {"source": "https://zenodo.org/records/16842422", "evaluation_scope": "report structure and citations only; no independent device split or fault accuracy", "cases": cases,
+            "automatic_pass": all(c["pass"] for c in cases), "semantic_review": "pending_human_review"}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true", help="analyze all seven cases using DeepSeek")
+    args = parser.parse_args()
+    if args.live:
+        for case in case_catalog():
+            run_feature_analysis(case["case_id"])
+    result = evaluate(latest_records())
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("automatic_pass", result["automatic_pass"], "completed", sum(c["pass"] for c in result["cases"]), "/", len(result["cases"]))
+    print(OUT)
+    if not result["automatic_pass"]:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

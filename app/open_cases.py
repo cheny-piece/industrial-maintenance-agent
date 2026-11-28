@@ -37,3 +37,10 @@ def case_catalog() -> list[dict]:
             "selection": "该状态中 a-RMS 最接近中位数的记录；仅用于展示，不是独立实验。",
         })
     return cases
+
+
+def get_case(case_id: str) -> dict:
+    for case in case_catalog():
+        if case["case_id"] == case_id:
+            return case
+    raise KeyError(case_id)
