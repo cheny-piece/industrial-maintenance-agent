@@ -38,3 +38,5 @@
 暂不做实时设备接入、传感器流、多 Agent、预测模型、复杂权限系统或自动创建维修工单。
 
 数据源、输入契约、检测规则和评估设计见 [数据与验证细则](DATA_AND_EVALUATION.md)。
+
+数据流、核心模型、LangGraph 节点和 HTTP 接口见 [数据流与模型设计](DATA_FLOW_AND_MODELS.md)。
