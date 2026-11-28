@@ -38,3 +38,9 @@ python -m scripts.build_index
 开发验证：`pip install -r requirements-dev.txt && pytest -q`。自动测试使用合成窗口和模拟模型，不需要 DeepSeek Key；真实模型调用需自行配置 Key。
 
 固定案例评估：`python -m scripts.evaluate` 复核本地已保存的三条分析，输出 `logs/evaluation.json`；加 `--live` 会重新分析并调用一次 DeepSeek。自动检查状态、引用 ID 和排查表页码，引用是否真正支持建议仍需人工阅读导出的片段与报告。
+
+## 可开源轴承数据案例集
+
+运行 `python -m scripts.fetch_open_data` 下载 [Zenodo 轴承状态数据集](https://zenodo.org/records/16842422)到 `data/raw/zenodo-bearing/`，脚本会校验官方 MD5。原始数据作者：Vasileios Vlachou、Theoklitos Karakatsanis、Stavros Vologiannidis、Dimitrios Efstathiou、Elisavet Karapalidou、Efstathios Antoniou、Agisilaos Efraimidis、Vassiliki Balaska、Eftychios Vlachou；DOI：10.5281/zenodo.16842422；许可：[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目没有修改下载的 CSV；使用或再分发时须保留作者、来源、许可证及修改说明。随后运行 `python -m scripts.evaluate_open_data`，审计结果保存在 `logs/open_data_audit.json`。
+
+该 CSV 有 21,645 行、7 种轴承状态，提供振动指标与温度，不提供原始波形。相邻行的特征高度重叠，且没有可用于跨设备划分的实验 ID，因此当前仅用作独立案例与数据质量研究，不把随机行切分的分类准确率作为诊断能力。现有页面与 LangGraph 流程仍使用 CWRU 波形；两套数据的单位和阈值不混用。
