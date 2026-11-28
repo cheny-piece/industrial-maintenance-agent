@@ -93,6 +93,7 @@ graph = builder.compile()
 
 
 def run_feature_analysis(case_id: str) -> dict:
+    source_case = get_case(case_id)
     analysis_id = str(uuid4())
     started = time.monotonic()
     created_at = datetime.now(timezone.utc).isoformat()
@@ -107,6 +108,9 @@ def run_feature_analysis(case_id: str) -> dict:
         "analysis_id": analysis_id,
         "sample_id": case_id,
         "input_kind": "feature_metrics",
+        "source": source_case["source"],
+        "source_row": source_case["source_row"],
+        "source_md5": source_case["source_md5"],
         "question": "这条指标记录提示哪些需要进一步检查的方向？",
         "run_status": run_status,
         "metrics": state.get("metrics"),

@@ -36,9 +36,11 @@ def evaluate(records: dict) -> dict:
         claims = report["possible_causes"] + report["recommended_checks"]
         cited = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= allowed for x in claims)
         label_blind = "published_label" not in item and "published_state" not in item
-        passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind
+        provenance_valid = (item.get("source") == source["source"] and item.get("source_row") == source["source_row"]
+                            and item.get("source_md5") == source["source_md5"])
+        passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind and provenance_valid
         cases.append({"case_id": case_id, "analysis_id": item["analysis_id"], "status": report["status"],
-                      "citations_valid": bool(cited), "label_blind_record": label_blind, "pass": passed,
+                      "citations_valid": bool(cited), "label_blind_record": label_blind, "provenance_valid": provenance_valid, "pass": passed,
                       "claims_for_human_review": claims, "evidence_for_human_review": item["evidence"]})
     return {"source": "https://zenodo.org/records/16842422", "evaluation_scope": "report structure and citations only; no independent device split or fault accuracy", "cases": cases,
             "automatic_pass": all(c["pass"] for c in cases), "semantic_review": "pending_human_review"}

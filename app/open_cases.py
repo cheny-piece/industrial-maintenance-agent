@@ -1,10 +1,11 @@
 """Representative, labeled feature rows for independent dataset exploration."""
 
 import csv
+import hashlib
 import statistics
 from functools import lru_cache
 
-from scripts.evaluate_open_data import DEFAULT_CSV, LABELS, SOURCE_URL
+from scripts.evaluate_open_data import DEFAULT_CSV, EXPECTED_MD5, LABELS, SOURCE_URL
 
 
 METRICS = ("V-RMS", "a-RMS", "a-Peak", "Crest", "Temperature")
@@ -14,6 +15,8 @@ METRICS = ("V-RMS", "a-RMS", "a-Peak", "Crest", "Temperature")
 def case_catalog() -> list[dict]:
     if not DEFAULT_CSV.is_file():
         raise FileNotFoundError("缺少 Zenodo CSV；请运行 python -m scripts.fetch_open_data")
+    if hashlib.md5(DEFAULT_CSV.read_bytes()).hexdigest() != EXPECTED_MD5:
+        raise ValueError("Zenodo CSV 校验失败；请重新下载官方文件")
     groups = {label: [] for label in LABELS}
     with DEFAULT_CSV.open(encoding="utf-8-sig", newline="") as source:
         for row_number, row in enumerate(csv.DictReader(source), start=2):
@@ -29,6 +32,7 @@ def case_catalog() -> list[dict]:
         cases.append({
             "case_id": f"zenodo-state-{label}",
             "source": SOURCE_URL,
+            "source_md5": EXPECTED_MD5,
             "source_row": row_number,
             "published_label": int(label),
             "published_state": LABELS[label],
