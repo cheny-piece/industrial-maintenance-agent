@@ -1,6 +1,7 @@
 """Bounded LangGraph workflow for one bearing analysis."""
 
 import json
+import logging
 import os
 import time
 from datetime import datetime, timezone
@@ -17,6 +18,7 @@ from app.storage import save_analysis
 
 
 ROOT = Path(__file__).resolve().parents[1]
+logger = logging.getLogger(__name__)
 
 
 class AgentState(TypedDict, total=False):
@@ -52,10 +54,10 @@ def _normal_report(result: dict) -> dict:
     }
 
 
-def _insufficient(reason: str) -> dict:
+def _insufficient(reason: str, result: dict = None) -> dict:
     return {
         "status": "insufficient_evidence",
-        "observations": [],
+        "observations": [f"RMS 为 {result['rms']:.5f}，高于本演示基线阈值。"] if result and result["is_anomaly"] else [],
         "possible_causes": [],
         "recommended_checks": [],
         "limitations": [reason],
@@ -93,7 +95,7 @@ def route_after_retrieve(state: AgentState) -> str:
 
 
 def insufficient(state: AgentState) -> dict:
-    return {"report": _insufficient("现有振动指标与手册不能确定具体根因或剩余寿命；需要进一步检测。"), "token_usage": {"input_tokens": 0, "output_tokens": 0}}
+    return {"report": _insufficient("现有振动指标与手册不能确定具体根因或剩余寿命；需要进一步检测。", state["detection"]), "token_usage": {"input_tokens": 0, "output_tokens": 0}}
 
 
 def _request_report(state: AgentState) -> tuple[dict, dict, str]:
@@ -135,6 +137,7 @@ def generate(state: AgentState) -> dict:
             return {"report": report, "token_usage": usage, "model_id": model}
         except (httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError) as exc:
             last_error = exc
+    logger.warning("DeepSeek generation failed after retry: %s", type(last_error).__name__)
     raise RuntimeError("llm_failed") from last_error
 
 
@@ -157,7 +160,7 @@ def verify(state: AgentState) -> dict:
         if report["status"] == "insufficient_evidence" and (report["possible_causes"] or report["recommended_checks"]):
             raise ValueError("insufficient evidence has conclusions")
     except (KeyError, TypeError, ValueError) as exc:
-        return {"report": _insufficient(f"模型报告引用或格式校验未通过：{exc}")}
+        return {"report": _insufficient(f"模型报告引用或格式校验未通过：{exc}", state.get("detection"))}
     return {"report": report}
 
 
@@ -186,6 +189,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
         state = graph.invoke({"sample_id": sample_id, "question": question})
         run_status, error_code = "completed", None
     except Exception as exc:
+        logger.warning("analysis %s failed: %s", analysis_id, type(exc).__name__)
         state = {"detection": None, "evidence": [], "report": None, "token_usage": {"input_tokens": 0, "output_tokens": 0}}
         run_status = "failed"
         if str(exc) == "missing_api_key":
