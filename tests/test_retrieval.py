@@ -28,6 +28,8 @@ def test_search_returns_traceable_page_and_rejects_stale_index(tmp_path, monkeyp
         "model_name": retrieval.MODEL_NAME,
         "pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
         "chunk_count": 2,
+        "chunk_size": retrieval.CHUNK_SIZE,
+        "index_version": retrieval.INDEX_VERSION,
     }), encoding="utf-8")
     np.save(index / "vectors.npy", np.eye(2, dtype=np.float32))
 
@@ -39,3 +41,11 @@ def test_search_returns_traceable_page_and_rejects_stale_index(tmp_path, monkeyp
     pdf.write_bytes(b"changed")
     with pytest.raises(ValueError, match="重建索引"):
         retrieval.search("vibration", index_dir=index, embedder=FakeEmbedding())
+
+
+def test_adjacent_symptom_table_is_excluded():
+    layout = "Symptom C: Excessive vibration levels".ljust(60) + "Symptom D: Excessive shaft movement\n"
+    layout += "Loose bearing fit".ljust(60) + "Excessive endplay\n"
+    text = retrieval._vibration_column(layout)
+    assert "Loose bearing fit" in text
+    assert "Excessive endplay" not in text

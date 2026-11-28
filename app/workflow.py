@@ -109,7 +109,7 @@ def _request_report(state: AgentState) -> tuple[dict, dict, str]:
         "manual_evidence": evidence,
     }
     messages = [
-        {"role": "system", "content": "你是轴承维护辅助分析员。仅依据提供的数据和手册片段，用中文输出 JSON 对象。不要断言确定根因，不要编造引用。格式：status='anomaly'或'insufficient_evidence'；observations 为字符串列表；possible_causes 和 recommended_checks 为对象列表，每项含 text 与 evidence_ids（从给定 chunk_id 选择）；limitations 为字符串列表。可能原因最多 3 项，检查建议最多 3 项，优先给可操作的检查。每项都必须有引用；证据不能支持时返回 insufficient_evidence 和空列表。"},
+        {"role": "system", "content": "你是轴承维护辅助分析员。仅依据提供的数据和手册片段，用中文输出 JSON 对象。不要断言确定根因，不要编造引用。格式：status='anomaly'或'insufficient_evidence'；observations 为字符串列表；possible_causes 和 recommended_checks 为对象列表，每项含 text 与 evidence_ids（从给定 chunk_id 选择）；limitations 为字符串列表。可能原因最多 3 项，检查建议最多 3 项，优先给可操作的检查。必须区分手册中不同症状的表格：只能把明确属于 Excessive vibration levels / Table 1c 的条目列为振动可能原因，不得把 Excessive temperature / Table 1a 或 Excessive noise / Table 1b 的条目混入。每项都必须有引用；证据不能支持时返回 insufficient_evidence 和空列表。"},
         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
     ]
     with httpx.Client(timeout=45) as client:

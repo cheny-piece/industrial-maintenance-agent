@@ -95,6 +95,8 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 实施状态：样例 API、RMS 检测、SKF 索引、LangGraph、DeepSeek 报告、SQLite 审阅和单页前端均已实现。正常、证据不足和异常三个样例已在本机跑通；异常样例实际调用过 DeepSeek。下一阶段是固定案例的引用语义评估、检索门槛选择、数据单位与再分发条件核实，以及三分钟演示脚本。`python scripts/validate_sources.py` 可复核 RMS 与 PDF 页码（依赖 `numpy scipy pypdf`）。
 
+固定案例评估（2026-11-28）：`python -m scripts.evaluate` 对三个已保存案例的状态、引用 ID 和检索页码检查均通过。人工复核最新异常报告 `795ed374-658f-4a84-9658-48bcddc62ec5`：三条可能原因和三条检查建议均指向 SKF PDF 第 12 页的振动过高表；该页的“配合过松、污染、表面损伤”等条目支持其作为待排查方向。检查动作是基于表中原因作出的建议，并非故障已被确诊。先前的报告曾把相邻症状表混入振动原因，现通过按版面分离第 12 页左右两栏、只检索振动表及监测说明予以修正。自动检查仍不能证明语义正确，后续模型或手册版本变化后须重新人工核查。
+
 ## 8. Git 与开源约定
 
 `main` 保持可演示版本，`develop` 集成已验证工作；任务从 `develop` 创建 `feature/*`、`fix/*`、`docs/*` 分支。合入前检查功能、固定案例结果、数据来源及密钥。API Key、原始大数据、PDF、索引、SQLite 和日志均不提交。仓库：[cheny-piece/industrial-maintenance-agent](https://github.com/cheny-piece/industrial-maintenance-agent)。正式对外称为开源前，补充明确许可证。
