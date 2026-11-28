@@ -8,3 +8,4 @@ data/processed/
 indexes/
 logs/
 .tmp/
+models/

@@ -3,6 +3,7 @@
 from fastapi import FastAPI, HTTPException
 
 from app.data import SAMPLES, get_spec, sample_view
+from app.retrieval import search_vibration
 
 
 app = FastAPI(title="Industrial Maintenance Agent", version="0.1.0")
@@ -30,3 +31,11 @@ def read_sample(sample_id: str) -> dict:
         return sample_view(spec, include_plot=True)
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
+
+
+@app.get("/api/evidence/vibration")
+def read_vibration_evidence() -> list[dict]:
+    try:
+        return search_vibration()
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        raise HTTPException(status_code=503, detail={"code": "index_unavailable", "message": str(exc)}) from exc

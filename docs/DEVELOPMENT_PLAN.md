@@ -8,7 +8,7 @@
 
 ## 2. 技术结构
 
-Python + FastAPI 提供接口；LangGraph 执行有限流程；DeepSeek API 生成结构化报告；本地 embedding 模型与一个向量库检索手册；SQLite 保存分析与人工确认。前端是简洁单页，不引入复杂前端框架。模型名、阈值和依赖版本写入配置，密钥只从环境变量读取。
+Python + FastAPI 提供接口；LangGraph 执行有限流程；DeepSeek API 生成结构化报告；本地 embedding 模型与向量索引检索手册；SQLite 保存分析与人工确认。前端是简洁单页，不引入复杂前端框架。首版检索已选 FastEmbed 的 `BAAI/bge-small-en-v1.5` 与本地 NumPy 余弦索引，避免额外运行向量数据库。模型名、阈值和依赖版本写入配置，密钥只从环境变量读取。
 
 ```text
 CWRU .mat ──离线导入/切窗──> 本地样例 ──> 页面趋势图
@@ -36,7 +36,7 @@ SKF 手册 PDF ──按页分块/embedding──> 本地向量索引
 
 SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration levels”出现在 PDF 第 12 页。手册按页分块，片段保留 `chunk_id`、文件名、PDF 页码、原文和哈希。检索最多返回 4 段。生成报告时，每个可能原因和建议检查项引用本次检索的片段 ID。程序校验 ID 存在、建议有引用、未宣称确定根因；引用是否在语义上支持建议由固定评估案例人工核查。无相关证据或引用不合格时输出 `insufficient_evidence`，不强行归因；索引损坏、检索服务报错是系统失败，不伪装成证据不足。
 
-检索门槛写在版本化配置中：`baseline_version`、`threshold_ratio`、`retrieval_min_score`、`retrieval_top_k=4`。检索分数必须先确认向量库的含义与方向，再用固定问题集确定门槛；未验证前不得把任意分数当作“证据充分”。未加载基线或索引时返回系统错误，不调用 DeepSeek。
+检索门槛写在版本化配置中：`baseline_version`、`threshold_ratio`、`retrieval_min_score`、`retrieval_top_k=4`。当前分数是单位向量的余弦相似度；固定英文排查问题命中 PDF 第 12 页、排名第 1，得分约 0.747。单条命中不够确定“证据充分”，`retrieval_min_score` 仍待多问题评估后设定。未加载基线或索引时返回系统错误，不调用 DeepSeek。首版固定振动检索问题；中文自由提问需要后续翻译或改用多语模型。
 
 ## 5. 数据模型与流转
 
@@ -93,7 +93,7 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 固定演示：正常样例不报警；异常样例展示数据与手册支持的排查建议；证据不足样例使用有效振动窗口与预置的具体根因问题，拒绝无依据归因。问题存于样例的 `default_question`，前端可编辑，但评估时使用预置文本。评估记录窗口来源和哈希、检测值、检索命中、引用语义核查、报告状态、耗时和 token 用量。三个演示样例不构成统计性能证明。
 
-实施顺序：① 核实数据单位与再分发许可，固定预置样例窗口；② 导入与检测；③ 手册索引、DeepSeek 与 LangGraph；④ API、单页前端和审阅记录；⑤ 固定样例评估与三分钟演示脚本。embedding 模型、向量库和 DeepSeek 模型名待本机验证。已下载的三个源文件可用 `python scripts/validate_sources.py` 复核 RMS 与 PDF 页码（依赖 `numpy scipy pypdf`）。
+实施顺序：① 核实数据单位与再分发许可，固定预置样例窗口；② 导入与检测（已完成）；③ 手册索引（已完成）、DeepSeek 与 LangGraph；④ API、单页前端和审阅记录；⑤ 固定样例评估与三分钟演示脚本。DeepSeek 模型名待配置；检索门槛待评估。已下载的三个源文件可用 `python scripts/validate_sources.py` 复核 RMS 与 PDF 页码（依赖 `numpy scipy pypdf`）。
 
 ## 8. Git 与开源约定
 

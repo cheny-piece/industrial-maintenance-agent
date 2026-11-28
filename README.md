@@ -19,3 +19,13 @@ uvicorn app.main:app --reload
 ```
 
 打开 `http://127.0.0.1:8000/docs`，或访问 `/api/samples` 和 `/api/samples/case-b`。`case-a` 是正常窗口，`case-b` 和 `case-c` 使用故障文件的不同窗口；标签仅用于评估，API 不向分析流程提供标签。缺少原始文件时接口返回 `503 data_unavailable`。
+
+## 本地维护手册索引
+
+从 [SKF 官方媒体库](https://cdn.skfmediahub.skf.com/api/public/093168a92d25cc46/pdf_preview_medium/093168a92d25cc46_pdf_preview_medium.pdf)下载 PDF 到 `data/raw/skf-troubleshooting.pdf`，随后运行：
+
+```bash
+python -m scripts.build_index
+```
+
+首次运行会下载本地 embedding 模型到 `models/`。索引位于 `indexes/`，两者均不提交 Git。启动 API 后访问 `/api/evidence/vibration`，可以查看带 PDF 页码和片段 ID 的检索结果。当前检索针对固定的振动排查任务；自由提问的跨语言检索尚未评估。
