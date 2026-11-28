@@ -34,7 +34,9 @@ SKF 手册 PDF ──按页分块/embedding──> 本地向量索引
 
 每窗计算 `RMS = sqrt(mean(value²))`，与同负载正常基线 RMS 中位数比较。阈值由不参与演示的正常窗口固定；再用独立窗口检查误报、漏报。若 RMS 不足以区分选定样例，记录结果后调整样例或增加一个特征，不为了演示反向调参。RMS 只能说明振动水平变化，不能定位故障部位。
 
-手册按页分块，片段保留 `chunk_id`、文件名、PDF 页码、原文和哈希。检索最多返回 4 段。生成报告时，每个可能原因和建议检查项引用本次检索的片段 ID。程序校验 ID 存在、建议有引用、未宣称确定根因；引用是否在语义上支持建议由固定评估案例人工核查。无证据、检索失败或引用不合格时输出 `insufficient_evidence`，不强行归因。
+手册按页分块，片段保留 `chunk_id`、文件名、PDF 页码、原文和哈希。检索最多返回 4 段。生成报告时，每个可能原因和建议检查项引用本次检索的片段 ID。程序校验 ID 存在、建议有引用、未宣称确定根因；引用是否在语义上支持建议由固定评估案例人工核查。无相关证据或引用不合格时输出 `insufficient_evidence`，不强行归因；索引损坏、检索服务报错是系统失败，不伪装成证据不足。
+
+检索门槛写在版本化配置中：`baseline_version`、`threshold_ratio`、`retrieval_min_score`、`retrieval_top_k=4`。检索分数必须先确认向量库的含义与方向，再用固定问题集确定门槛；未验证前不得把任意分数当作“证据充分”。未加载基线或索引时返回系统错误，不调用 DeepSeek。
 
 ## 5. 数据模型与流转
 
@@ -42,15 +44,15 @@ SKF 手册 PDF ──按页分块/embedding──> 本地向量索引
 
 | 模型 | 必需字段 | 用途 |
 | --- | --- | --- |
-| `Sample` | `sample_id`, `source_file_id`, `sample_rate_hz`, `load_hp`, `channel`, `window_index`, `values_sha256` | 定位完整本地窗口；评估标签另存 |
+| `Sample` | `sample_id`, `source_file_id`, `sample_rate_hz`, `load_hp`, `channel`, `window_index`, `values_sha256`, `default_question` | 定位完整本地窗口；预置问题随样例保存，评估标签另存 |
 | `SampleView` | `sample_id`, `duration_s`, `plot_points[{time_s,value}]` | 前端趋势图，不含完整波形和标签 |
 | `Detection` | `rms`, `baseline_rms`, `rms_ratio`, `threshold_ratio`, `is_anomaly`, `method_version` | 确定性异常判断 |
 | `Evidence` | `chunk_id`, `title`, `page_number`, `text`, `text_hash`, `score` | 可核对的手册证据 |
 | `Report` | `status`, `observations[]`, `possible_causes[{text,evidence_ids}]`, `recommended_checks[{text,evidence_ids}]`, `limitations[]` | `status` 为 `normal`、`anomaly` 或 `insufficient_evidence` |
-| `Analysis` | `analysis_id`, `sample_id`, `run_status`, `detection`, `evidence[]`, `report`, `error_code`, `created_at`, `model_id`, `latency_ms`, `token_usage` | 一次完整分析及失败状态 |
+| `Analysis` | `analysis_id`, `sample_id`, `question`, `run_status`, `detection`, `evidence[]`, `report`, `error_code`, `created_at`, `model_id`, `latency_ms`, `token_usage` | 一次完整分析及失败状态 |
 | `Review` | `analysis_id`, `decision`, `note`, `reviewed_at` | 一次确认或驳回；每次分析最多一条 |
 
-LangGraph 状态只保存样例 ID、检测、证据、报告及错误，不放完整波形。节点顺序：`detect` 读取样例并计算指标；`retrieve` 查手册；`generate` 调 DeepSeek（失败最多重试一次）；`verify` 校验引用与措辞；`persist` 写 SQLite。输入或阈值无效时直接结束；检索无证据时跳过模型并生成证据不足报告。人工确认由独立接口处理，不放进图中断态。
+LangGraph 状态只保存样例 ID、问题、检测、证据、报告及错误，不放完整波形。节点顺序：`detect` 读取样例并计算指标；正常且使用默认问题时，直接生成规则化 `normal` 报告并保存，不调用检索和 DeepSeek；其他情况进入 `retrieve` 查手册、`generate` 调 DeepSeek（失败最多重试一次）、`verify` 校验引用与措辞、`persist` 写 SQLite。检索无相关证据时跳过模型并生成 `insufficient_evidence` 报告。人工确认由独立接口处理，不放进图中断态。
 
 SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引用快照、`reviews` 以 `analysis_id` 为唯一键保存人工决定。波形与索引留在可重建的本地文件中。
 
@@ -60,15 +62,36 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 | --- | --- | --- |
 | `GET /api/samples` | 无 | 样例摘要列表 |
 | `GET /api/samples/{sample_id}` | 无 | `SampleView` |
-| `POST /api/analyses` | `{ "sample_id": "..." }` | `Analysis`，含报告或明确错误 |
+| `POST /api/analyses` | `{ "sample_id": "...", "question": null }` | `question` 为 `null` 时使用样例的 `default_question`；也可传 1–300 字的问题。返回 `Analysis` 或明确错误 |
 | `GET /api/analyses/{analysis_id}` | 无 | `Analysis` 和可选 `Review` |
 | `POST /api/analyses/{analysis_id}/review` | `{ "decision": "confirmed|rejected", "note": "..." }` | `Review`；重复审阅返回 409 |
 
-分析使用同步请求与服务端超时。失败时保存 `run_status=failed`、`error_code`，返回错误和 `analysis_id`，便于前端查询；存储本身失败时返回错误且不声称已保存。页面有样例选择、趋势图、指标、证据卡、报告和确认按钮；提交期间禁用重复点击。
+分析使用同步请求与服务端超时。成功完成（包括 `insufficient_evidence`）返回 HTTP 201、`run_status=completed`、`error_code=null`。模型超时或检索故障返回 502/503，并在可写时保存 `run_status=failed`、`report=null`、`error_code`，响应附 `analysis_id` 便于查询；存储本身失败返回 503、`analysis_id=null`，不声称已保存。输入无效返回 400，不创建分析记录。页面有样例选择、预置或自填问题、趋势图、指标、证据卡、报告和确认按钮；提交期间禁用重复点击。仅 `completed` 的分析可审阅。
+
+成功响应示例（数值、ID 和片段文本均为格式示意，不是实测结果）：
+
+```json
+{
+  "analysis_id": "5a1c3d77-9dd4-4c46-971a-30b578354831",
+  "sample_id": "cwru-ir007-0-de-w002",
+  "question": "振动异常时应该检查什么？",
+  "run_status": "completed",
+  "detection": {"rms": 0.28, "baseline_rms": 0.10, "rms_ratio": 2.8, "threshold_ratio": 2.0, "is_anomaly": true, "method_version": "rms-v1"},
+  "evidence": [{"chunk_id": "skf-p12-c03", "title": "Troubleshooting", "page_number": 12, "text": "<本地手册片段>", "text_hash": "<sha256>", "score": 0.82}],
+  "report": {"status": "anomaly", "observations": ["RMS 高于同负载基线。"], "possible_causes": [{"text": "需排查润滑或安装因素。", "evidence_ids": ["skf-p12-c03"]}], "recommended_checks": [{"text": "检查润滑状态与轴承配合。", "evidence_ids": ["skf-p12-c03"]}], "limitations": ["仅凭 RMS 不能确认根因。"]},
+  "error_code": null,
+  "created_at": "2026-11-28T08:00:00Z",
+  "model_id": "<配置的模型名>",
+  "latency_ms": 2300,
+  "token_usage": {"input_tokens": 600, "output_tokens": 180}
+}
+```
+
+证据不足同样返回 201：`report.status="insufficient_evidence"`、`possible_causes=[]`、`recommended_checks=[]`、`limitations` 写明缺少什么；`evidence` 可为空。正常规则路径返回 `evidence=[]`、`model_id=null`、token 数均为 0。系统失败示例：HTTP 502，`{"error":{"code":"llm_failed","message":"分析服务暂时不可用"},"analysis_id":"5a1c3d77-9dd4-4c46-971a-30b578354831"}`；查询该 ID 得到 `run_status="failed"`、`report=null`。存储失败时 `analysis_id=null`。
 
 ## 7. 验收与实施顺序
 
-固定演示：正常样例不报警；异常样例展示数据与手册支持的排查建议；证据不足样例拒绝具体归因。第三个样例需要在界面上提供预置的“具体根因问题”入口，不能只靠改变数据触发。评估记录窗口来源和哈希、检测值、检索命中、引用语义核查、报告状态、耗时和 token 用量。三个演示样例不构成统计性能证明。
+固定演示：正常样例不报警；异常样例展示数据与手册支持的排查建议；证据不足样例使用有效振动窗口与预置的具体根因问题，拒绝无依据归因。问题存于样例的 `default_question`，前端可编辑，但评估时使用预置文本。评估记录窗口来源和哈希、检测值、检索命中、引用语义核查、报告状态、耗时和 token 用量。三个演示样例不构成统计性能证明。
 
 实施顺序：① 实测并锁定数据文件、手册、单位和许可；② 导入与检测；③ 手册索引、DeepSeek 与 LangGraph；④ API、单页前端和审阅记录；⑤ 固定样例评估与三分钟演示脚本。具体文件 ID、阈值、embedding 模型、向量库和 DeepSeek 模型名在第一阶段验证后冻结。
 
