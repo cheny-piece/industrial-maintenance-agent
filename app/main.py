@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.data import SAMPLES, get_spec, sample_view
+from app.open_cases import case_catalog
 from app.retrieval import search_vibration
 from app.storage import read_analysis, save_review
 from app.workflow import run_analysis
@@ -54,6 +55,14 @@ def read_sample(sample_id: str) -> dict:
         raise HTTPException(status_code=404, detail={"code": "sample_not_found", "message": sample_id}) from exc
     try:
         return sample_view(spec, include_plot=True)
+    except (FileNotFoundError, ValueError) as exc:
+        raise data_error(exc) from exc
+
+
+@app.get("/api/open-cases")
+def list_open_cases() -> list[dict]:
+    try:
+        return case_catalog()
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
 
