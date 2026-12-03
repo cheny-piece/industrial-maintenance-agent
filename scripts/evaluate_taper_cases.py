@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from app.data import get_spec, sample_view
@@ -51,8 +52,16 @@ def evaluate(records: dict) -> dict:
             "source_name", "source_file_id", "values_sha256", "sample_rate_hz",
             "channel", "window_index", "rpm",
         ))
+        saved_detection = result.get("detection") or {}
+        expected_detection = view["detection"]
+        detection_valid = all(
+            math.isclose(saved_detection.get(key), expected_detection[key], rel_tol=1e-9, abs_tol=1e-12)
+            if isinstance(expected_detection[key], float) and isinstance(saved_detection.get(key), (int, float))
+            else saved_detection.get(key) == expected_detection[key]
+            for key in expected_detection
+        )
         passed = (result["run_status"] == "completed" and report.get("status") == expected
-                  and citations_valid and provenance_valid)
+                  and citations_valid and provenance_valid and detection_valid)
         cases.append({
             "sample_id": sample_id,
             "analysis_id": result["analysis_id"],
@@ -62,6 +71,7 @@ def evaluate(records: dict) -> dict:
             "source": result.get("source"),
             "citations_valid": citations_valid,
             "provenance_valid": provenance_valid,
+            "detection_valid": detection_valid,
             "review_record": result.get("review"),
             "pass": passed,
             "claims_for_human_review": claims,
