@@ -40,7 +40,7 @@ $('sample').addEventListener('change',loadSample);$('analyze').addEventListener(
 $('analyzeOpen').addEventListener('click',analyzeOpenCase);
 $('confirmOpen').addEventListener('click',()=>reviewOpen('confirmed'));$('rejectOpen').addEventListener('click',()=>reviewOpen('rejected'));
 $('revealOpen').addEventListener('click',revealOpen);
-(async()=>{try{samples=await api('/api/samples');for(const s of samples){const o=document.createElement('option');o.value=s.sample_id;o.textContent=s.sample_id;$('sample').append(o)}await loadSample();const last=localStorage.getItem('lastAnalysisId');if(last){try{const old=await api('/api/analyses/'+last);$('sample').value=old.sample_id;await loadSample();renderReport(old)}catch(e){localStorage.removeItem('lastAnalysisId')}}}catch(e){message('无法载入样例：'+e.message)}})();
+(async()=>{try{samples=await api('/api/samples');for(const s of samples){const o=document.createElement('option');o.value=s.sample_id;o.textContent=s.sample_id;$('sample').append(o)}if(!samples.length){$('analyze').disabled=true;message('没有可用波形样例。请按 README 下载并校验 CWRU 或 VIT 数据。');return}await loadSample();const last=localStorage.getItem('lastAnalysisId');if(last){try{const old=await api('/api/analyses/'+last);if(samples.some(s=>s.sample_id===old.sample_id)){$('sample').value=old.sample_id;await loadSample();renderReport(old)}}catch(e){localStorage.removeItem('lastAnalysisId')}}}catch(e){message('无法载入样例：'+e.message)}})();
 loadOpenCases();
 </script>
 </body>

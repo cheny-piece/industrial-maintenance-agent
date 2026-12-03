@@ -19,7 +19,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-打开 `http://127.0.0.1:8000/docs`，或访问 `/api/samples` 和 `/api/samples/case-b`。`case-a` 是正常窗口，`case-b` 和 `case-c` 使用故障文件的不同窗口；标签仅用于评估，API 不向分析流程提供标签。缺少原始文件时接口返回 `503 data_unavailable`。
+打开 `http://127.0.0.1:8000/docs`，或访问 `/api/samples` 和 `/api/samples/case-b`。`case-a` 是正常窗口，`case-b` 和 `case-c` 使用故障文件的不同窗口；标签仅用于评估，API 不向分析流程提供标签。样例列表只显示本地已具备原始文件和基线的案例；可以只准备下文的 VIT 波形数据。直接访问缺少数据的单个案例仍返回 `503 data_unavailable`。
 
 ## 本地维护手册索引
 

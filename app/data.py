@@ -133,6 +133,8 @@ def detection(spec: SampleSpec | TaperSpec) -> dict:
     is_taper = isinstance(spec, TaperSpec)
     value = centered_rms(get_window(spec)) if is_taper else rms(get_window(spec))
     reference, limit = taper_baseline() if is_taper else baseline()
+    if reference <= 0 or limit <= 0:
+        raise ValueError("基线振动为零，无法计算有效阈值")
     return {
         "rms": value,
         "baseline_rms": reference,

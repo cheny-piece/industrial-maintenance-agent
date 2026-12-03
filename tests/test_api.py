@@ -44,3 +44,36 @@ def test_missing_data_is_reported_as_unavailable(tmp_path, monkeypatch):
     finally:
         data.load_signal.cache_clear()
         data.baseline.cache_clear()
+
+
+def test_list_samples_works_with_only_vit_data(tmp_path, monkeypatch):
+    folder = tmp_path / "vit-taper"
+    folder.mkdir()
+    for filename in ("H_Trail_1_at_1100_rpm.xlsx", "H_Trail_2_at_1100_rpm.xlsx", "F1_trail2_1100_rpm.xlsx"):
+        (folder / filename).touch()
+    monkeypatch.setattr(data, "RAW_DIR", tmp_path)
+    signal = np.tile(np.sin(2 * np.pi * 50 * np.arange(data.TAPER_WINDOW_SIZE) / data.TAPER_RATE_HZ), 2)
+    monkeypatch.setattr(data, "load_taper_signal", lambda filename: signal)
+    data.taper_baseline.cache_clear()
+    try:
+        response = TestClient(app).get("/api/samples")
+        assert response.status_code == 200
+        assert [item["sample_id"] for item in response.json()] == ["case-d", "case-e"]
+    finally:
+        data.taper_baseline.cache_clear()
+
+
+def test_zero_baseline_is_reported_as_unavailable(tmp_path, monkeypatch):
+    folder = tmp_path / "vit-taper"
+    folder.mkdir()
+    for filename in ("H_Trail_1_at_1100_rpm.xlsx", "H_Trail_2_at_1100_rpm.xlsx"):
+        (folder / filename).touch()
+    monkeypatch.setattr(data, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(data, "load_taper_signal", lambda filename: np.ones(data.TAPER_WINDOW_SIZE * 2))
+    data.taper_baseline.cache_clear()
+    try:
+        response = TestClient(app).get("/api/samples/case-d")
+        assert response.status_code == 503
+        assert response.json()["detail"]["code"] == "data_unavailable"
+    finally:
+        data.taper_baseline.cache_clear()

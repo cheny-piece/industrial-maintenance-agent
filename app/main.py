@@ -44,9 +44,18 @@ def data_error(exc: Exception) -> HTTPException:
 @app.get("/api/samples")
 def list_samples() -> list[dict]:
     try:
-        return [sample_view(spec) for spec in SAMPLES
-                if not isinstance(spec, TaperSpec) or ((data.RAW_DIR / "vit-taper" / spec.source_file_id).is_file()
-                and (data.RAW_DIR / "vit-taper" / "H_Trail_1_at_1100_rpm.xlsx").is_file())]
+        available = []
+        for spec in SAMPLES:
+            if isinstance(spec, TaperSpec):
+                folder = data.RAW_DIR / "vit-taper"
+                ready = ((folder / spec.source_file_id).is_file() and
+                         (folder / "H_Trail_1_at_1100_rpm.xlsx").is_file())
+            else:
+                ready = ((data.RAW_DIR / f"{spec.source_file_id}.mat").is_file() and
+                         (data.RAW_DIR / "97.mat").is_file())
+            if ready:
+                available.append(sample_view(spec))
+        return available
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
 
