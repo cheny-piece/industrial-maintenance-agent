@@ -12,7 +12,7 @@ from uuid import uuid4
 import httpx
 from langgraph.graph import END, START, StateGraph
 
-from app.data import detection, get_spec
+from app.data import detection, get_spec, sample_view
 from app.retrieval import search_vibration
 from app.storage import save_analysis
 
@@ -185,7 +185,13 @@ def run_analysis(sample_id: str, question: str) -> dict:
     analysis_id = str(uuid4())
     started = time.monotonic()
     created_at = datetime.now(timezone.utc).isoformat()
+    source = None
     try:
+        source_view = sample_view(get_spec(sample_id))
+        source = {key: source_view[key] for key in (
+            "source_name", "source_file_id", "values_sha256", "sample_rate_hz",
+            "channel", "window_index", "rpm",
+        )}
         state = graph.invoke({"sample_id": sample_id, "question": question})
         run_status, error_code = "completed", None
     except Exception as exc:
@@ -204,6 +210,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
         "analysis_id": analysis_id,
         "sample_id": sample_id,
         "question": question,
+        "source": source,
         "run_status": run_status,
         "detection": state.get("detection"),
         "evidence": state.get("evidence", []),

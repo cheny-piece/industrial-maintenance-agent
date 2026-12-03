@@ -49,8 +49,12 @@ python -m scripts.build_index
 
 “探索排查方向”调用独立的 LangGraph 流程：只把该行五个指标交给 DeepSeek，不传公开标签；检索 SKF 手册后生成有引用的待检查方向，不做异常阈值判断。`POST /api/open-cases/{case_id}/analyses` 创建并保存报告，记录官方来源、CSV 行号和文件 MD5。页面确认或驳回指标报告时要求写明理由，刷新后恢复记录；公开标签需在复核后主动揭示。运行 `python -m scripts.evaluate_feature_cases --live` 可对 7 条固定案例重新调用 DeepSeek，去掉 `--live` 则复核已保存报告，结果在 `logs/feature_case_evaluation.json`，包含复核备注覆盖数。自动评估只检查结构、引用、来源和标签隔离；目前的备注包含开发验收记录，尚无独立工程师语义评估，结果不能解释为故障分类准确率。
 
-## 原始波形候选验证
+## VIT 原始波形对照
 
 [Vellore Institute of Technology 锥滚子轴承数据](https://zenodo.org/records/22109737)采用 CC BY 4.0，作者 T. Narendiranath Babu，DOI：10.5281/zenodo.22109737。运行 `python -m scripts.validate_taper_data --download` 获取同为 1100 rpm 的健康与滚动体故障各两个试次，共四份原始 XLSX，并核对官方 MD5、时间列、三轴振动列及单位；也可以手动从官方页面下载到 `data/raw/vit-taper/` 再运行不带 `--download` 的命令。审计输出在 `logs/taper_data_validation.json`，原始文件不提交 Git。
 
-四份文件已实测可解析，采样间隔为 1/12800 秒，振动单位为 g。去均值后 x 轴 RMS：健康两次约 0.201g、0.207g，故障两次约 0.597g、0.566g。差异在第二试次重复出现，但这仍只是同转速、两次录制的对照，不证明跨速度或跨设备泛化；接入 Agent 前须确定评估按完整录制文件划分。
+四份文件已实测可解析，采样间隔为 1/12800 秒，振动单位为 g。去均值后 x 轴 RMS：健康两次约 0.201g、0.207g，故障两次约 0.597g、0.566g。
+
+下载后，页面会增加 `case-d`（健康第二试次）和 `case-e`（故障第二试次）。两者均取 x 轴首个完整 1 秒窗口；仅用健康第一试次的完整 1 秒窗口建立去均值 RMS 基线，阈值为其中最大值的 1.1 倍。页面不向 Agent 提供故障标签；分析记录保存来源文件的匿名 ID、窗口 SHA-256、采样率和通道。`python -m scripts.evaluate_taper_cases` 会重新分析两例，其中异常例会调用 DeepSeek，并把状态、引用 ID 和来源指纹核验结果写入 `logs/taper_case_evaluation.json`。
+
+这是同转速、两个留出录制文件的演示检查，不代表跨速度或跨设备诊断准确率。引用是否真正支持建议、建议是否适合现场，仍待独立工程师审阅。

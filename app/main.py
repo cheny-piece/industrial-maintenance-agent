@@ -9,7 +9,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.data import SAMPLES, get_spec, sample_view
+from app import data
+from app.data import SAMPLES, TaperSpec, get_spec, sample_view
 from app.open_cases import case_catalog, get_case
 from app.feature_workflow import run_feature_analysis
 from app.retrieval import search_vibration
@@ -43,7 +44,9 @@ def data_error(exc: Exception) -> HTTPException:
 @app.get("/api/samples")
 def list_samples() -> list[dict]:
     try:
-        return [sample_view(spec) for spec in SAMPLES]
+        return [sample_view(spec) for spec in SAMPLES
+                if not isinstance(spec, TaperSpec) or ((data.RAW_DIR / "vit-taper" / spec.source_file_id).is_file()
+                and (data.RAW_DIR / "vit-taper" / "H_Trail_1_at_1100_rpm.xlsx").is_file())]
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
 

@@ -1,4 +1,6 @@
-"""Local, read-only sample access for the CWRU demonstration."""
+"""Local, read-only waveform samples from CWRU and VIT test benches."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -7,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import loadmat
+from openpyxl import load_workbook
 
 
 RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
@@ -14,6 +17,8 @@ SAMPLE_RATE_HZ = 12_000
 WINDOW_SIZE = SAMPLE_RATE_HZ
 BASELINE_WINDOWS = 10
 MAX_PLOT_POINTS = 600
+TAPER_RATE_HZ = 12_800
+TAPER_WINDOW_SIZE = TAPER_RATE_HZ
 
 
 @dataclass(frozen=True)
@@ -24,11 +29,21 @@ class SampleSpec:
     default_question: str
 
 
+@dataclass(frozen=True)
+class TaperSpec:
+    sample_id: str
+    source_file_id: str
+    window_index: int
+    default_question: str
+
+
 # IDs intentionally do not encode the offline fault label.
 SAMPLES = (
     SampleSpec("case-a", 97, 10, "这段振动数据是否异常？"),
     SampleSpec("case-b", 105, 0, "振动异常时应该检查什么？"),
     SampleSpec("case-c", 105, 1, "能否仅凭振动确定故障根因和轴承剩余寿命？"),
+    TaperSpec("case-d", "H_Trail_2_at_1100_rpm.xlsx", 0, "这段振动数据是否异常？"),
+    TaperSpec("case-e", "F1_trail2_1100_rpm.xlsx", 0, "振动升高时应该检查什么？"),
 )
 
 
@@ -47,17 +62,40 @@ def load_signal(file_id: int) -> np.ndarray:
     return values
 
 
-def get_spec(sample_id: str) -> SampleSpec:
+@lru_cache(maxsize=3)
+def load_taper_signal(filename: str) -> np.ndarray:
+    path = RAW_DIR / "vit-taper" / filename
+    if not path.is_file():
+        raise FileNotFoundError(f"缺少 {filename}；请运行 python -m scripts.validate_taper_data --download")
+    book = load_workbook(path, read_only=True, data_only=True)
+    try:
+        rows = book.active.iter_rows(values_only=True)
+        headers = next(rows)
+        units = next(rows)
+        if "x" not in headers or units[headers.index("x")] != "g":
+            raise ValueError(f"{filename} 缺少单位为 g 的 x 轴振动列")
+        index = headers.index("x")
+        values = np.fromiter((float(row[index]) for row in rows), dtype=np.float64)
+    finally:
+        book.close()
+    if len(values) < TAPER_WINDOW_SIZE or not np.isfinite(values).all():
+        raise ValueError(f"{filename} 的振动序列无效")
+    return values
+
+
+def get_spec(sample_id: str) -> SampleSpec | TaperSpec:
     for spec in SAMPLES:
         if spec.sample_id == sample_id:
             return spec
     raise KeyError(sample_id)
 
 
-def get_window(spec: SampleSpec) -> np.ndarray:
-    values = load_signal(spec.source_file_id)
-    start = spec.window_index * WINDOW_SIZE
-    end = start + WINDOW_SIZE
+def get_window(spec: SampleSpec | TaperSpec) -> np.ndarray:
+    is_taper = isinstance(spec, TaperSpec)
+    values = load_taper_signal(spec.source_file_id) if is_taper else load_signal(spec.source_file_id)
+    window_size = TAPER_WINDOW_SIZE if is_taper else WINDOW_SIZE
+    start = spec.window_index * window_size
+    end = start + window_size
     if end > len(values):
         raise ValueError(f"{spec.sample_id} 没有完整的 1 秒窗口")
     return values[start:end]
@@ -67,6 +105,10 @@ def rms(values: np.ndarray) -> float:
     if values.size == 0 or not np.isfinite(values).all():
         raise ValueError("振动窗口为空或包含非有限数值")
     return float(np.sqrt(np.mean(np.square(values, dtype=np.float64))))
+
+
+def centered_rms(values: np.ndarray) -> float:
+    return rms(values - np.mean(values))
 
 
 @lru_cache(maxsize=1)
@@ -79,34 +121,50 @@ def baseline() -> tuple[float, float]:
     return reference, limit
 
 
-def detection(spec: SampleSpec) -> dict:
-    value = rms(get_window(spec))
-    reference, limit = baseline()
+@lru_cache(maxsize=1)
+def taper_baseline() -> tuple[float, float]:
+    values = load_taper_signal("H_Trail_1_at_1100_rpm.xlsx")
+    windows = values[: len(values) // TAPER_WINDOW_SIZE * TAPER_WINDOW_SIZE].reshape(-1, TAPER_WINDOW_SIZE)
+    levels = np.sqrt(np.mean((windows - windows.mean(axis=1, keepdims=True)) ** 2, axis=1))
+    return float(np.median(levels)), float(np.max(levels) * 1.1)
+
+
+def detection(spec: SampleSpec | TaperSpec) -> dict:
+    is_taper = isinstance(spec, TaperSpec)
+    value = centered_rms(get_window(spec)) if is_taper else rms(get_window(spec))
+    reference, limit = taper_baseline() if is_taper else baseline()
     return {
         "rms": value,
         "baseline_rms": reference,
         "rms_ratio": value / reference,
         "threshold_ratio": limit / reference,
         "is_anomaly": value > limit,
-        "method_version": "cwru-0hp-rms-v1",
+        "method_version": "vit-1100rpm-x-centered-rms-v1" if is_taper else "cwru-0hp-rms-v1",
+        "unit": "g" if is_taper else None,
+        "rpm": 1100 if is_taper else None,
+        "channel": "x" if is_taper else "DE",
     }
 
 
-def plot_points(values: np.ndarray) -> list[dict]:
+def plot_points(values: np.ndarray, sample_rate_hz: int = SAMPLE_RATE_HZ) -> list[dict]:
     indices = np.linspace(0, len(values) - 1, min(MAX_PLOT_POINTS, len(values)), dtype=int)
     return [
-        {"time_s": float(index / SAMPLE_RATE_HZ), "value": float(values[index])}
+        {"time_s": float(index / sample_rate_hz), "value": float(values[index])}
         for index in indices
     ]
 
 
-def sample_view(spec: SampleSpec, include_plot: bool = False) -> dict:
+def sample_view(spec: SampleSpec | TaperSpec, include_plot: bool = False) -> dict:
+    is_taper = isinstance(spec, TaperSpec)
+    sample_rate_hz = TAPER_RATE_HZ if is_taper else SAMPLE_RATE_HZ
     result = {
         "sample_id": spec.sample_id,
-        "source_file_id": str(spec.source_file_id),
-        "sample_rate_hz": SAMPLE_RATE_HZ,
-        "load_hp": 0,
-        "channel": "DE",
+        "source_file_id": sha256(spec.source_file_id.encode("utf-8")).hexdigest()[:12] if is_taper else str(spec.source_file_id),
+        "sample_rate_hz": sample_rate_hz,
+        "load_hp": None if is_taper else 0,
+        "rpm": 1100 if is_taper else None,
+        "source_name": "VIT taper bearing" if is_taper else "CWRU bearing",
+        "channel": "x" if is_taper else "DE",
         "window_index": spec.window_index,
         "values_sha256": sha256(get_window(spec).tobytes()).hexdigest(),
         "duration_s": 1.0,
@@ -114,5 +172,5 @@ def sample_view(spec: SampleSpec, include_plot: bool = False) -> dict:
         "detection": detection(spec),
     }
     if include_plot:
-        result["plot_points"] = plot_points(get_window(spec))
+        result["plot_points"] = plot_points(get_window(spec), sample_rate_hz)
     return result
