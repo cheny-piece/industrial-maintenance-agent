@@ -15,6 +15,7 @@ def test_analysis_and_review_persist_without_exposing_fault_label(tmp_path, monk
     savemat(tmp_path / "105.mat", {"X105_DE_time": np.ones(data.WINDOW_SIZE * 2) * 0.4})
     evidence = [{"chunk_id": "p12-c1", "page_number": 12, "text": "Excessive vibration: inspect bearing fit."}]
     monkeypatch.setattr(workflow, "search_vibration", lambda: evidence)
+    monkeypatch.setattr(workflow, "_config", lambda name, default="": "test-key" if name == "DEEPSEEK_API_KEY" else default)
     monkeypatch.setattr(workflow, "_request_report", lambda state: (
         {"status": "anomaly", "observations": ["RMS 升高"], "possible_causes": [],
          "recommended_checks": [{"text": "检查配合", "evidence_ids": ["p12-c1"]}], "limitations": []},
