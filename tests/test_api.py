@@ -20,6 +20,7 @@ def test_sample_api_reads_full_window_but_returns_bounded_plot(tmp_path, monkeyp
         listed = client.get("/api/samples")
         assert listed.status_code == 200
         assert len(listed.json()) == 3
+        assert set(listed.json()[0]) == {"sample_id", "default_question"}
         assert "condition_label" not in str(listed.json())
 
         detail = client.get("/api/samples/case-b")

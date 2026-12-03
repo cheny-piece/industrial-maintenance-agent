@@ -29,7 +29,7 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-打开 `http://127.0.0.1:8000/` 即可选择 VIT 波形案例。原始数据与索引只保存在本地，不进入 Git。样例列表只显示已具备文件和基线的案例；直接访问缺少数据的单个案例返回 `503 data_unavailable`。
+打开 `http://127.0.0.1:8000/` 即可选择 VIT 波形案例。原始数据与索引只保存在本地，不进入 Git。`/api/samples` 只返回已有文件的轻量目录；选中样例时才解析波形、校验文件并计算指标。直接访问缺少数据的单个案例返回 `503 data_unavailable`。
 
 ## 可选 CWRU 案例
 

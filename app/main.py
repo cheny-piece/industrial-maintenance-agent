@@ -54,7 +54,7 @@ def list_samples() -> list[dict]:
                 ready = ((data.RAW_DIR / f"{spec.source_file_id}.mat").is_file() and
                          (data.RAW_DIR / "97.mat").is_file())
             if ready:
-                available.append(sample_view(spec))
+                available.append({"sample_id": spec.sample_id, "default_question": spec.default_question})
         return available
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
