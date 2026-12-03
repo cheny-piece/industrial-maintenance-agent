@@ -47,7 +47,7 @@ python -m scripts.build_index
 
 ## 启动完整演示
 
-复制 `.env.example` 为 `.env`，在本机填入 `DEEPSEEK_API_KEY`；不要提交或分享密钥。完成波形数据与手册准备后运行 `uvicorn app.main:app --reload`，打开 `http://127.0.0.1:8000/`。CWRU 三个样例分别演示正常、振动异常和无法确定具体根因；准备 VIT 数据后还会显示两个锥滚子轴承样例。页面可确认或驳回报告，刷新后会恢复上次分析。报告基于实验数据和手册片段，只提供排查辅助。
+复制 `.env.example` 为 `.env`，在本机填入 `DEEPSEEK_API_KEY`；不要提交或分享密钥。完成波形数据与手册准备后运行 `uvicorn app.main:app --reload`，打开 `http://127.0.0.1:8000/`。CWRU 三个样例分别演示正常、振动异常和无法确定具体根因；准备 VIT 数据后还会显示两个锥滚子轴承样例。页面确认或驳回报告时须记录复核理由，刷新后会恢复上次分析和理由。报告基于实验数据和手册片段，只提供排查辅助。
 
 开发验证：`pip install -r requirements-dev.txt && pytest -q`。自动测试使用合成窗口和模拟模型，不需要 DeepSeek Key；真实模型调用需自行配置 Key。
 

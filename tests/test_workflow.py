@@ -29,9 +29,13 @@ def test_analysis_and_review_persist_without_exposing_fault_label(tmp_path, monk
         assert body["report"]["status"] == "anomaly"
         assert "condition_label" not in str(body)
         analysis_id = body["analysis_id"]
-        assert client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "confirmed"}).status_code == 201
+        missing_note = client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "confirmed", "note": "  "})
+        assert missing_note.status_code == 400
+        assert missing_note.json()["detail"]["code"] == "invalid_review_note"
+        assert client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "confirmed", "note": "已核对振动表引用，仅认可排查方向"}).status_code == 201
         assert client.get(f"/api/analyses/{analysis_id}").json()["review"]["decision"] == "confirmed"
-        assert client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "rejected"}).status_code == 409
+        assert client.get(f"/api/analyses/{analysis_id}").json()["review"]["note"] == "已核对振动表引用，仅认可排查方向"
+        assert client.post(f"/api/analyses/{analysis_id}/review", json={"decision": "rejected", "note": "重复复核"}).status_code == 409
     finally:
         data.load_signal.cache_clear()
         data.baseline.cache_clear()

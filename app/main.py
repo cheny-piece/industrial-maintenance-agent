@@ -138,12 +138,15 @@ def get_analysis(analysis_id: str):
 def review_analysis(analysis_id: str, request: ReviewRequest):
     if request.decision not in ("confirmed", "rejected"):
         raise HTTPException(status_code=400, detail={"code": "invalid_decision", "message": request.decision})
+    note = (request.note or "").strip()
+    if not note:
+        raise HTTPException(status_code=400, detail={"code": "invalid_review_note", "message": "请写明复核理由"})
     result = read_analysis(analysis_id)
     if result is None:
         raise HTTPException(status_code=404, detail={"code": "analysis_not_found", "message": analysis_id})
     if result["run_status"] != "completed":
         raise HTTPException(status_code=409, detail={"code": "analysis_not_completed", "message": analysis_id})
     try:
-        return save_review(analysis_id, request.decision, request.note, datetime.now(timezone.utc).isoformat())
+        return save_review(analysis_id, request.decision, note, datetime.now(timezone.utc).isoformat())
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail={"code": "already_reviewed", "message": analysis_id}) from exc
