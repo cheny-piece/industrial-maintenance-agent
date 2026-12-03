@@ -13,6 +13,7 @@ TAPER_MD5 = {
     "H_Trail_2_at_1300_rpm.xlsx": "9ed68998d8a65bebfdc71b0f6163fa0d",
     "F1_trail1_1300_rpm.xlsx": "fc8431434da444201bfd3257a7dc905b",
     "F1_trail2_1300_rpm.xlsx": "15558eb805ac0cdc632a6e502f87dfa8",
+    "H_Trail_2_at_1500_rpm.xlsx": "9ed68998d8a65bebfdc71b0f6163fa0d",
 }
 
 

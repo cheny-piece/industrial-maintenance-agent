@@ -113,8 +113,8 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 下一候选是[渥太华大学 UORED-VAFCLS v5](https://data.mendeley.com/datasets/y2px5tg92h/5)，官方许可 CC BY 4.0，20 个轴承各有健康、发展中、故障三个阶段，共 60 组 42 kHz、10 秒原始数据，包含振动、声学、载荷、速度及温度信息。该结构允许按物理轴承 ID 分组评估，避免同一轴承不同阶段或窗口跨训练与测试。尚未下载和核查文件布局；本环境访问 Mendeley 文件 API 时 TLS 握手失败。迁移前必须取得至少一组原始文件，核对通道单位、标签和轴承 ID，并明确训练/评估按轴承分组。当前 Zenodo 指标数据保留为质量门槛示例，不再作为诊断性能依据。
 
-可下载的备选原始波形为[VIT 锥滚子轴承数据](https://zenodo.org/records/22109737)，CC BY 4.0。已获取健康和滚动体故障在 1100 rpm 下各两个试次共四份文件，官方 MD5 均匹配。`scripts.validate_taper_data` 验证 `Time`（秒）与 `x/y/z`（g）列、12800 Hz 采样且无缺失或非有限数值。健康两次分别有 140985、137180 行，故障两次分别有 130410、130846 行；去均值后 x 轴 RMS 分别约为健康 0.201g/0.207g、故障 0.597g/0.566g。健康文件另有 `EXI` 力列，不能按固定列位置读入。该差异在第二试次重复出现，但仍不能证明跨速度或跨设备泛化；后续评估须按录制文件分组，并核查其他速度。官网健康第二试次的 1300 与 1500 rpm 文件列出相同 MD5，需额外核查是否重复。
+可下载的备选原始波形为[VIT 锥滚子轴承数据](https://zenodo.org/records/22109737)，CC BY 4.0。已获取健康和滚动体故障在 1100 rpm 下各两个试次共四份文件，官方 MD5 均匹配。`scripts.validate_taper_data` 验证 `Time`（秒）与 `x/y/z`（g）列、12800 Hz 采样且无缺失或非有限数值。健康两次分别有 140985、137180 行，故障两次分别有 130410、130846 行；去均值后 x 轴 RMS 分别约为健康 0.201g/0.207g、故障 0.597g/0.566g。健康文件另有 `EXI` 力列，不能按固定列位置读入。1100 rpm 的留出试次按完整录制文件分组审计，不能据此宣称跨设备泛化。1300 与 1500 rpm 健康第二试次经下载后确认字节完全相同，真实转速不明，跨速审计已排除该文件；剩余的 1300 rpm 健康第一试次在 1100 rpm 阈值下有 4/10 个窗口越线。
 
 ## 9. Git 与开源约定
 
-`main` 保持可演示版本，`develop` 集成已验证工作；任务从 `develop` 创建 `feature/*`、`fix/*`、`docs/*` 分支。合入前检查功能、固定案例结果、数据来源及密钥。API Key、原始大数据、PDF、索引、SQLite 和日志均不提交。仓库：[cheny-piece/industrial-maintenance-agent](https://github.com/cheny-piece/industrial-maintenance-agent)。正式对外称为开源前，补充明确许可证。
+`develop` 集成已验证工作，默认 `main` 仍是早期文档版本；完整实现通过草稿 PR #1 等待发布审阅。任务从 `develop` 创建 `feature/*`、`fix/*`、`docs/*` 分支。合入前检查功能、固定案例结果、数据来源及密钥。API Key、原始大数据、PDF、索引、SQLite 和日志均不提交。仓库：[cheny-piece/industrial-maintenance-agent](https://github.com/cheny-piece/industrial-maintenance-agent)。代码已采用 MIT 许可证，原始数据与手册遵循各自来源的许可和使用条件。
