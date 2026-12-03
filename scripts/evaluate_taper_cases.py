@@ -1,9 +1,11 @@
 """Sanity check two held-out VIT recordings; not a generalization score."""
 
+import argparse
 import json
 from pathlib import Path
 
 from app.data import get_spec, sample_view
+from app.storage import connect
 from app.workflow import run_analysis
 
 
@@ -12,20 +14,39 @@ OUT = ROOT / "logs" / "taper_case_evaluation.json"
 EXPECTED = {"case-d": "normal", "case-e": "anomaly"}
 
 
-def evaluate() -> dict:
+def latest_records() -> dict:
+    with connect() as conn:
+        rows = conn.execute("SELECT payload FROM analyses ORDER BY created_at DESC").fetchall()
+    found = {}
+    for row in rows:
+        item = json.loads(row["payload"])
+        sample_id = item.get("sample_id")
+        if sample_id in EXPECTED and sample_id not in found and item.get("run_status") == "completed":
+            found[sample_id] = item
+    return found
+
+
+def evaluate(records: dict) -> dict:
     cases = []
     for sample_id, expected in EXPECTED.items():
         spec = get_spec(sample_id)
-        result = run_analysis(sample_id, spec.default_question)
+        result = records.get(sample_id)
+        if result is None:
+            cases.append({"sample_id": sample_id, "pass": False, "reason": "missing_completed_analysis"})
+            continue
         view = sample_view(spec)
         report = result.get("report") or {}
         claims = report.get("possible_causes", []) + report.get("recommended_checks", [])
         evidence_ids = {entry["chunk_id"] for entry in result.get("evidence", [])}
-        citations_valid = all(
+        citations_valid = (expected == "normal" or bool(claims)) and all(
             bool(claim.get("evidence_ids")) and set(claim["evidence_ids"]) <= evidence_ids
             for claim in claims
         )
-        provenance_valid = result.get("source", {}).get("values_sha256") == view["values_sha256"]
+        source = result.get("source") or {}
+        provenance_valid = all(source.get(key) == view[key] for key in (
+            "source_name", "source_file_id", "values_sha256", "sample_rate_hz",
+            "channel", "window_index", "rpm",
+        ))
         passed = (result["run_status"] == "completed" and report.get("status") == expected
                   and citations_valid and provenance_valid)
         cases.append({
@@ -51,7 +72,13 @@ def evaluate() -> dict:
 
 
 def main() -> None:
-    result = evaluate()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true", help="run fresh analyses; case-e calls DeepSeek")
+    args = parser.parse_args()
+    if args.live:
+        for sample_id in EXPECTED:
+            run_analysis(sample_id, get_spec(sample_id).default_question)
+    result = evaluate(latest_records())
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     for case in result["cases"]:
