@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
@@ -91,6 +92,34 @@ def _parse_taper_signal(path: Path) -> np.ndarray:
     return values
 
 
+def load_taper_window(filename: str, window_index: int) -> np.ndarray:
+    path = RAW_DIR / "vit-taper" / filename
+    if not path.is_file():
+        raise FileNotFoundError(f"缺少 {filename}；请运行 python -m scripts.validate_taper_data --download")
+    verify_taper_file(path)
+    return _parse_taper_window(path, window_index)
+
+
+@lru_cache(maxsize=4)
+def _parse_taper_window(path: Path, window_index: int) -> np.ndarray:
+    book = load_workbook(path, read_only=True, data_only=True)
+    try:
+        rows = book.active.iter_rows(values_only=True)
+        headers = next(rows)
+        units = next(rows)
+        if "x" not in headers or units[headers.index("x")] != "g":
+            raise ValueError(f"{path.name} 缺少单位为 g 的 x 轴振动列")
+        column = headers.index("x")
+        start = window_index * TAPER_WINDOW_SIZE
+        selected = islice(rows, start, start + TAPER_WINDOW_SIZE)
+        values = np.fromiter((float(row[column]) for row in selected), dtype=np.float64)
+    finally:
+        book.close()
+    if len(values) != TAPER_WINDOW_SIZE or not np.isfinite(values).all():
+        raise ValueError(f"{path.name} 没有有效的完整 1 秒窗口 {window_index}")
+    return values
+
+
 def get_spec(sample_id: str) -> SampleSpec | TaperSpec:
     for spec in SAMPLES:
         if spec.sample_id == sample_id:
@@ -100,7 +129,9 @@ def get_spec(sample_id: str) -> SampleSpec | TaperSpec:
 
 def get_window(spec: SampleSpec | TaperSpec) -> np.ndarray:
     is_taper = isinstance(spec, TaperSpec)
-    values = load_taper_signal(spec.source_file_id) if is_taper else load_signal(spec.source_file_id)
+    if is_taper:
+        return load_taper_window(spec.source_file_id, spec.window_index)
+    values = load_signal(spec.source_file_id)
     window_size = TAPER_WINDOW_SIZE if is_taper else WINDOW_SIZE
     start = spec.window_index * window_size
     end = start + window_size
