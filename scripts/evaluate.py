@@ -1,0 +1,87 @@
+"""Evaluate the three fixed demo cases from saved analyses.
+
+Use --live to create fresh analyses first (case-b calls DeepSeek and incurs cost).
+Semantic citation review remains a human step; this script exports claims and evidence.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+from app.data import get_spec
+from app.retrieval import search_vibration
+from app.storage import connect
+from app.workflow import run_analysis
+
+
+EXPECTED = {"case-a": "normal", "case-b": "anomaly", "case-c": "insufficient_evidence"}
+OUT = Path(__file__).resolve().parents[1] / "logs" / "evaluation.json"
+
+
+def latest_records():
+    with connect() as conn:
+        rows = conn.execute("SELECT payload FROM analyses ORDER BY created_at DESC").fetchall()
+    found = {}
+    for row in rows:
+        item = json.loads(row["payload"])
+        if item["sample_id"] not in found and item["run_status"] == "completed":
+            found[item["sample_id"]] = item
+    return found
+
+
+def evaluate(records):
+    results = []
+    for sample_id, expected in EXPECTED.items():
+        item = records.get(sample_id)
+        if item is None:
+            results.append({"sample_id": sample_id, "pass": False, "reason": "missing_completed_analysis"})
+            continue
+        report = item["report"]
+        evidence_ids = {x["chunk_id"] for x in item["evidence"]}
+        claims = report["possible_causes"] + report["recommended_checks"]
+        citations_valid = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= evidence_ids for x in claims)
+        expected_status = report["status"] == expected
+        empty_when_uncertain = expected != "insufficient_evidence" or not claims
+        results.append({
+            "sample_id": sample_id,
+            "analysis_id": item["analysis_id"],
+            "expected_status": expected,
+            "actual_status": report["status"],
+            "rms": item["detection"]["rms"],
+            "rms_ratio": item["detection"]["rms_ratio"],
+            "threshold_ratio": item["detection"]["threshold_ratio"],
+            "latency_ms": item["latency_ms"],
+            "token_usage": item["token_usage"],
+            "citations_valid": bool(citations_valid),
+            "pass": expected_status and citations_valid and empty_when_uncertain,
+            "claims_for_human_review": claims,
+            "evidence_for_human_review": item["evidence"],
+        })
+    matches = search_vibration()
+    retrieval_pass = bool(matches and matches[0]["page_number"] == 12)
+    return {"retrieval_top_page": matches[0]["page_number"] if matches else None,
+            "retrieval_pass": retrieval_pass, "cases": results,
+            "automatic_pass": retrieval_pass and all(x["pass"] for x in results),
+            "semantic_review": "pending_human_review"}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true", help="run fresh analyses; calls DeepSeek for case-b")
+    args = parser.parse_args()
+    if args.live:
+        for sample_id in EXPECTED:
+            run_analysis(sample_id, get_spec(sample_id).default_question)
+    result = evaluate(latest_records())
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("automatic_pass", result["automatic_pass"], "retrieval_top_page", result["retrieval_top_page"])
+    for case in result["cases"]:
+        print(case["sample_id"], case["pass"], case.get("actual_status", case.get("reason")))
+    print("semantic citation review must be completed separately:", OUT)
+    if not result["automatic_pass"]:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
