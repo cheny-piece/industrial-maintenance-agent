@@ -10,6 +10,7 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 
 from app.open_cases import get_case
+from app.llm_errors import chained_failure_detail, retryable
 from app.retrieval import search_vibration
 from app.storage import save_analysis
 from app.workflow import _config
@@ -70,6 +71,8 @@ def generate(state: FeatureState) -> dict:
             return {"report": report, "model_id": model, "token_usage": {"input_tokens": usage.get("prompt_tokens", 0), "output_tokens": usage.get("completion_tokens", 0)}}
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             last_error = exc
+            if not retryable(exc):
+                break
     raise RuntimeError("llm_failed") from last_error
 
 
@@ -113,10 +116,12 @@ def run_feature_analysis(case_id: str) -> dict:
     analysis_id = str(uuid4())
     started = time.monotonic()
     created_at = datetime.now(timezone.utc).isoformat()
+    error_detail = None
     try:
         state = graph.invoke({"case_id": case_id})
         run_status, error_code = "completed", None
     except Exception as exc:
+        error_detail = chained_failure_detail(exc)
         state = {"metrics": None, "evidence": [], "report": None, "token_usage": {"input_tokens": 0, "output_tokens": 0}}
         run_status = "failed"
         error_code = "missing_api_key" if str(exc) == "missing_api_key" else "llm_failed" if str(exc) == "llm_failed" else "analysis_failed"
@@ -134,6 +139,7 @@ def run_feature_analysis(case_id: str) -> dict:
         "evidence": state.get("evidence", []),
         "report": state.get("report"),
         "error_code": error_code,
+        "error_detail": error_detail,
         "created_at": created_at,
         "model_id": state.get("model_id"),
         "latency_ms": round((time.monotonic() - started) * 1000),

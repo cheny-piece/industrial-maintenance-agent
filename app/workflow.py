@@ -13,6 +13,7 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 
 from app.data import detection, get_spec, sample_view
+from app.llm_errors import chained_failure_detail, retryable
 from app.retrieval import search_vibration
 from app.storage import save_analysis
 
@@ -137,6 +138,8 @@ def generate(state: AgentState) -> dict:
             return {"report": report, "token_usage": usage, "model_id": model}
         except (httpx.HTTPError, ValueError, KeyError, TypeError, RuntimeError) as exc:
             last_error = exc
+            if not retryable(exc):
+                break
     logger.warning("DeepSeek generation failed after retry: %s", type(last_error).__name__)
     raise RuntimeError("llm_failed") from last_error
 
@@ -186,6 +189,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
     started = time.monotonic()
     created_at = datetime.now(timezone.utc).isoformat()
     source = None
+    error_detail = None
     try:
         source_view = sample_view(get_spec(sample_id))
         source = {key: source_view[key] for key in (
@@ -198,6 +202,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
         logger.warning("analysis %s failed: %s", analysis_id, type(exc).__name__)
         state = {"detection": None, "evidence": [], "report": None, "token_usage": {"input_tokens": 0, "output_tokens": 0}}
         run_status = "failed"
+        error_detail = chained_failure_detail(exc)
         if str(exc) == "missing_api_key":
             error_code = "missing_api_key"
         elif str(exc) == "llm_failed":
@@ -216,6 +221,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
         "evidence": state.get("evidence", []),
         "report": state.get("report"),
         "error_code": error_code,
+        "error_detail": error_detail,
         "created_at": created_at,
         "model_id": state.get("model_id"),
         "latency_ms": round((time.monotonic() - started) * 1000),

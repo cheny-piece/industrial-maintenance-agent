@@ -58,6 +58,8 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 ## 6. API 与页面
 
+模型调用失败的分析记录另存 `error_detail`，只取 `http_状态码`、`timeout`、`transport_error` 或 `invalid_model_response` 等类别，不保存响应正文、请求内容或 API Key。超时、连接错误、HTTP 408/429/5xx 最多重试一次；认证和请求格式等不可恢复的 4xx 错误不重试。历史记录没有该字段时视为未知原因。
+
 | 接口 | 请求 | 返回 |
 | --- | --- | --- |
 | `GET /api/samples` | 无 | 样例摘要列表 |
