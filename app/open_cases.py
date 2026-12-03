@@ -5,7 +5,7 @@ import hashlib
 import statistics
 from functools import lru_cache
 
-from scripts.evaluate_open_data import DEFAULT_CSV, EXPECTED_MD5, LABELS, SOURCE_URL
+from scripts.evaluate_open_data import DEFAULT_CSV, EXPECTED_MD5, LABELS, SOURCE_URL, metric_quality_flags
 
 
 METRICS = ("V-RMS", "a-RMS", "a-Peak", "Crest", "Temperature")
@@ -38,6 +38,7 @@ def case_catalog() -> list[dict]:
             "published_state": LABELS[label],
             "label_group_rows": len(rows),
             "metrics": {name: float(row[name]) for name in METRICS},
+            "quality_flags": metric_quality_flags(row),
             "selection": "该状态中 a-RMS 最接近中位数的记录；仅用于展示，不是独立实验。",
         })
     return cases
