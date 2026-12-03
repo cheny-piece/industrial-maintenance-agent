@@ -22,6 +22,7 @@ def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypat
     assert result["cases"][0]["pass"]
     assert not result["cases"][1]["pass"]
     assert not result["cases"][1]["citations_valid"]
+    assert result["review_note_coverage"] == "0/2"
 
     fault["report"]["recommended_checks"] = [{"text": "inspect", "evidence_ids": ["chunk-1"]}]
     fault["evidence"] = [{"chunk_id": "chunk-1"}]
@@ -30,3 +31,8 @@ def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypat
     assert result["cases"][1]["citations_valid"]
     assert not result["cases"][1]["provenance_valid"]
     assert not result["automatic_pass"]
+    fault["review"] = {"decision": "rejected", "note": "  ", "reviewed_at": "now"}
+    healthy["review"] = {"decision": "confirmed", "note": "引用已核对", "reviewed_at": "now"}
+    result = evaluation.evaluate({"case-d": healthy, "case-e": fault})
+    assert result["review_note_coverage"] == "1/2"
+    assert result["semantic_review"] == "pending_independent_engineer_review"

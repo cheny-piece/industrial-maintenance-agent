@@ -16,12 +16,16 @@ EXPECTED = {"case-d": "normal", "case-e": "anomaly"}
 
 def latest_records() -> dict:
     with connect() as conn:
-        rows = conn.execute("SELECT payload FROM analyses ORDER BY created_at DESC").fetchall()
+        rows = conn.execute("""SELECT analyses.payload, reviews.decision, reviews.note, reviews.reviewed_at
+                               FROM analyses LEFT JOIN reviews USING (analysis_id)
+                               ORDER BY analyses.created_at DESC""").fetchall()
     found = {}
     for row in rows:
         item = json.loads(row["payload"])
         sample_id = item.get("sample_id")
         if sample_id in EXPECTED and sample_id not in found and item.get("run_status") == "completed":
+            item["review"] = ({"decision": row["decision"], "note": row["note"], "reviewed_at": row["reviewed_at"]}
+                              if row["decision"] else None)
             found[sample_id] = item
     return found
 
@@ -58,14 +62,17 @@ def evaluate(records: dict) -> dict:
             "source": result.get("source"),
             "citations_valid": citations_valid,
             "provenance_valid": provenance_valid,
+            "review_record": result.get("review"),
             "pass": passed,
             "claims_for_human_review": claims,
             "evidence_for_human_review": result.get("evidence", []),
         })
+    reviewed = sum(bool(case.get("review_record") and (case["review_record"].get("note") or "").strip()) for case in cases)
     return {
         "scope": "1100 rpm, x-axis, first one-second window in each of two held-out trial-2 files",
         "method": "healthy trial 1 whole-second windows define median baseline and 1.1x maximum threshold",
         "automatic_pass": all(case["pass"] for case in cases),
+        "review_note_coverage": f"{reviewed}/{len(EXPECTED)}",
         "semantic_review": "pending_independent_engineer_review",
         "cases": cases,
     }
@@ -83,7 +90,7 @@ def main() -> None:
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     for case in result["cases"]:
         print(case["sample_id"], case["pass"], case["actual_status"])
-    print("automatic_pass", result["automatic_pass"], OUT)
+    print("automatic_pass", result["automatic_pass"], "review_notes", result["review_note_coverage"], OUT)
     if not result["automatic_pass"]:
         raise SystemExit(1)
 
