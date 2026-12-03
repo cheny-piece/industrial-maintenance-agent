@@ -13,6 +13,7 @@ from app.open_cases import get_case
 from app.retrieval import search_vibration
 from app.storage import save_analysis
 from app.workflow import _config
+from scripts.evaluate_open_data import metric_quality_flags
 
 
 class FeatureState(TypedDict, total=False):
@@ -27,6 +28,19 @@ class FeatureState(TypedDict, total=False):
 def load_metrics(state: FeatureState) -> dict:
     # The published fault label is deliberately excluded from model input.
     return {"metrics": get_case(state["case_id"])["metrics"]}
+
+
+def route_after_metrics(state: FeatureState) -> str:
+    return "quality_hold" if metric_quality_flags(state["metrics"]) else "retrieve"
+
+
+def quality_hold(state: FeatureState) -> dict:
+    flags = metric_quality_flags(state["metrics"])
+    return {"evidence": [], "report": {"status": "insufficient_evidence",
+            "observations": ["已读取公开指标记录；加速度峰值、RMS 与 Crest 的定义或数值关系需要核实。"],
+            "possible_causes": [], "recommended_checks": [],
+            "limitations": ["数据质量待核实：" + "、".join(flags) + "。请确认单位、采集频段和计算口径后再分析。"]},
+            "token_usage": {"input_tokens": 0, "output_tokens": 0}}
 
 
 def retrieve(state: FeatureState) -> dict:
@@ -81,11 +95,13 @@ def verify(state: FeatureState) -> dict:
 
 builder = StateGraph(FeatureState)
 builder.add_node("load_metrics", load_metrics)
+builder.add_node("quality_hold", quality_hold)
 builder.add_node("retrieve", retrieve)
 builder.add_node("generate", generate)
 builder.add_node("verify", verify)
 builder.add_edge(START, "load_metrics")
-builder.add_edge("load_metrics", "retrieve")
+builder.add_conditional_edges("load_metrics", route_after_metrics, {"quality_hold": "quality_hold", "retrieve": "retrieve"})
+builder.add_edge("quality_hold", END)
 builder.add_edge("retrieve", "generate")
 builder.add_edge("generate", "verify")
 builder.add_edge("verify", END)

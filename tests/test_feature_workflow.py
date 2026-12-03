@@ -19,3 +19,13 @@ def test_feature_report_rejects_unknown_citation():
     })
     assert result["report"]["status"] == "insufficient_evidence"
     assert result["report"]["possible_causes"] == []
+
+
+def test_inconsistent_metrics_skip_model_and_attribution():
+    state = {"metrics": {"a-RMS": 3.0, "a-Peak": 0.5, "Crest": 23.0}}
+    assert feature_workflow.route_after_metrics(state) == "quality_hold"
+    result = feature_workflow.quality_hold(state)
+    assert result["report"]["status"] == "insufficient_evidence"
+    assert result["report"]["possible_causes"] == []
+    assert result["report"]["recommended_checks"] == []
+    assert result["token_usage"] == {"input_tokens": 0, "output_tokens": 0}

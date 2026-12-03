@@ -7,6 +7,7 @@ from pathlib import Path
 from app.feature_workflow import run_feature_analysis
 from app.open_cases import case_catalog
 from app.storage import connect
+from scripts.evaluate_open_data import metric_quality_flags
 
 
 OUT = Path(__file__).resolve().parents[1] / "logs" / "feature_case_evaluation.json"
@@ -36,15 +37,19 @@ def evaluate(records: dict) -> dict:
             cases.append({"case_id": case_id, "pass": False, "reason": "missing_completed_analysis"})
             continue
         report = item["report"]
+        flags = metric_quality_flags(source["metrics"])
         allowed = {e["chunk_id"] for e in item["evidence"]}
         claims = report["possible_causes"] + report["recommended_checks"]
         cited = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= allowed for x in claims)
         label_blind = "published_label" not in item and "published_state" not in item
         provenance_valid = (item.get("source") == source["source"] and item.get("source_row") == source["source_row"]
                             and item.get("source_md5") == source["source_md5"])
-        passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind and provenance_valid
+        quality_gate_pass = (not flags or (report["status"] == "insufficient_evidence" and not claims
+                             and not item["evidence"] and item["model_id"] is None))
+        passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind and provenance_valid and quality_gate_pass
         cases.append({"case_id": case_id, "analysis_id": item["analysis_id"], "status": report["status"],
-                      "citations_valid": bool(cited), "label_blind_record": label_blind, "provenance_valid": provenance_valid, "pass": passed,
+                      "citations_valid": bool(cited), "label_blind_record": label_blind, "provenance_valid": provenance_valid,
+                      "data_quality_flags": flags, "quality_gate_pass": quality_gate_pass, "pass": passed,
                       "human_review": item["review"],
                       "claims_for_human_review": claims, "evidence_for_human_review": item["evidence"]})
     reviewed = sum(bool(c.get("human_review") and c["human_review"].get("note")) for c in cases)

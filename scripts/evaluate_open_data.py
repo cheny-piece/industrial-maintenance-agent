@@ -26,6 +26,22 @@ LABELS = {
 }
 
 
+def metric_quality_flags(metrics: dict) -> list[str]:
+    """Check the source's stated Peak/RMS/Crest relationship, without guessing units."""
+    rms = float(metrics["a-RMS"])
+    peak = float(metrics["a-Peak"])
+    crest = float(metrics["Crest"])
+    flags = []
+    if rms <= 0 or peak < 0:
+        flags.append("invalid_acceleration_value")
+    else:
+        if peak < rms:
+            flags.append("peak_below_rms")
+        if abs(crest - peak / rms) / max(abs(crest), 1.0) > 0.2:
+            flags.append("crest_ratio_mismatch")
+    return flags
+
+
 def audit(path: Path) -> dict:
     digest = hashlib.md5(path.read_bytes()).hexdigest()
     if digest != EXPECTED_MD5:
@@ -43,11 +59,14 @@ def audit(path: Path) -> dict:
     missing = 0
     shifted = 0
     boundaries = 0
+    quality_counts = defaultdict(lambda: defaultdict(int))
     for index, row in enumerate(rows):
         if row["Bearing State"] not in LABELS:
             raise ValueError("CSV 包含未知轴承状态")
         missing += sum(value == "" for value in row.values())
         by_label[row["Bearing State"]].append(row)
+        for flag in metric_quality_flags(row):
+            quality_counts[row["Bearing State"]][flag] += 1
         if index + 1 < len(rows):
             next_row = rows[index + 1]
             shifted += all(row[name + "_2"] == next_row[name] for name in FEATURES)
@@ -62,6 +81,7 @@ def audit(path: Path) -> dict:
             "rows": len(group),
             "median_a_rms": statistics.median(float(row["a-RMS"]) for row in group),
             "median_temperature": statistics.median(float(row["Temperature"]) for row in group),
+            "quality_flags": dict(quality_counts[label]),
         })
     return {
         "source": SOURCE_URL,
@@ -73,6 +93,7 @@ def audit(path: Path) -> dict:
         "adjacent_shift_matches": shifted,
         "adjacent_pairs": len(rows) - 1,
         "label_boundaries": boundaries,
+        "quality_flag_meaning": "按数据页所述 Crest=a-Peak/a-RMS 检查；字段单位或计算口径未明确时，这些是待核实问题而非证明原始数据错误。",
         "groups": groups,
         "assessment": "exploratory_only",
         "reason": "相邻行特征重叠且缺少设备/实验 ID；随机行切分会泄漏，不能据此声称泛化性能。",

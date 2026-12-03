@@ -43,6 +43,8 @@ python -m scripts.build_index
 
 运行 `python -m scripts.fetch_open_data` 下载 [Zenodo 轴承状态数据集](https://zenodo.org/records/16842422)到 `data/raw/zenodo-bearing/`，脚本会校验官方 MD5。原始数据作者：Vasileios Vlachou、Theoklitos Karakatsanis、Stavros Vologiannidis、Dimitrios Efstathiou、Elisavet Karapalidou、Efstathios Antoniou、Agisilaos Efraimidis、Vassiliki Balaska、Eftychios Vlachou；DOI：10.5281/zenodo.16842422；许可：[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目没有修改下载的 CSV；使用或再分发时须保留作者、来源、许可证及修改说明。随后运行 `python -m scripts.evaluate_open_data`，审计结果保存在 `logs/open_data_audit.json`。
 
-该 CSV 有 21,645 行、7 种轴承状态，提供振动指标与温度，不提供原始波形。`GET /api/open-cases` 和页面“公开数据案例”区块展示每类一条接近该类 a-RMS 中位数的原始记录及公开标签。相邻行的特征高度重叠，且没有可用于跨设备划分的实验 ID，因此当前仅用作独立案例与数据质量研究，不把随机行切分的分类准确率作为诊断能力。现有 LangGraph 流程仍使用 CWRU 波形；两套数据的单位和阈值不混用。
+该 CSV 有 21,645 行、7 种轴承状态，提供振动指标与温度，不提供原始波形。`GET /api/open-cases` 返回每类一条接近该类 a-RMS 中位数的原始记录及公开标签；页面在人工复核前隐藏标签。相邻行的特征高度重叠，且没有可用于跨设备划分的实验 ID，因此当前仅用作独立案例与数据质量研究，不把随机行切分的分类准确率作为诊断能力。原有 CWRU 波形流程保持独立；两套数据的单位和阈值不混用。
+
+数据质量审计还发现：公开状态 4–7 的全部 13,082 行均有 `a-Peak < a-RMS`，且 `Crest` 与数据页描述的 `a-Peak / a-RMS` 关系明显不符。字段可能采用不同单位或处理口径，尚未核实。分析流程对这些记录直接返回 `insufficient_evidence`，不调用 DeepSeek；这表示数据定义待核实，不表示原始数据一定错误。
 
 “探索排查方向”调用独立的 LangGraph 流程：只把该行五个指标交给 DeepSeek，不传公开标签；检索 SKF 手册后生成有引用的待检查方向，不做异常阈值判断。`POST /api/open-cases/{case_id}/analyses` 创建并保存报告，记录官方来源、CSV 行号和文件 MD5。页面确认或驳回指标报告时要求写明理由，刷新后恢复记录；公开标签需在复核后主动揭示。运行 `python -m scripts.evaluate_feature_cases --live` 可对 7 条固定案例重新调用 DeepSeek，去掉 `--live` 则复核已保存报告，结果在 `logs/feature_case_evaluation.json`，包含人工复核覆盖数。自动评估只检查结构、引用、来源和标签隔离；语义需人工复核，结果不能解释为故障分类准确率。

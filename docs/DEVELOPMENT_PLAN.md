@@ -107,6 +107,8 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 指标案例现有独立 `LangGraph` 路径：读取五项指标（不传公开标签）→ 检索 SKF 振动手册 → DeepSeek 生成 `exploratory` 报告 → 校验引用 → 保存 SQLite，记录来源、行号和官方文件 MD5。页面在人工复核前隐藏公开标签，并要求记录确认或驳回理由；评估导出人工复核覆盖数。无基线和工况，因此不执行异常检测或故障分类，也不复用 CWRU 阈值。`scripts.evaluate_feature_cases --live` 已对七种状态各一条案例实际调用 DeepSeek，七条结构/引用检查通过。人工阅读发现报告基本给出相近的条件性检查方向，不能区分七种真实标签；这是数据输入不足的实证结果，而非模型诊断能力。评估不做随机行切分，不计算分类准确率。
 
+后续审计发现公开状态 4–7 的 13,082 行全部出现 `a-Peak < a-RMS`，且 `Crest` 与数据页描述的 `a-Peak / a-RMS` 不符。字段单位或处理口径尚未核实，不能断言原始数据错误；当前质量门槛对这四类案例直接返回 `insufficient_evidence`，不检索手册或调用 DeepSeek。其余三类继续探索性分析。七案例最新自动检查 7/7 通过，其中四例为质量门槛触发；人工复核记录 1/7。历史报告仍保留在 SQLite，不作为最新评估结果。
+
 ## 9. Git 与开源约定
 
 `main` 保持可演示版本，`develop` 集成已验证工作；任务从 `develop` 创建 `feature/*`、`fix/*`、`docs/*` 分支。合入前检查功能、固定案例结果、数据来源及密钥。API Key、原始大数据、PDF、索引、SQLite 和日志均不提交。仓库：[cheny-piece/industrial-maintenance-agent](https://github.com/cheny-piece/industrial-maintenance-agent)。正式对外称为开源前，补充明确许可证。
