@@ -7,7 +7,7 @@ from pathlib import Path
 
 from app.data import get_spec, sample_view
 from app.storage import connect
-from app.workflow import run_analysis
+from app.workflow import DIAGNOSTIC_LIMITATION, run_analysis
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,8 +60,9 @@ def evaluate(records: dict) -> dict:
             else saved_detection.get(key) == expected_detection[key]
             for key in expected_detection
         )
+        diagnostic_boundary_valid = expected == "normal" or DIAGNOSTIC_LIMITATION in report.get("limitations", [])
         passed = (result["run_status"] == "completed" and report.get("status") == expected
-                  and citations_valid and provenance_valid and detection_valid)
+                  and citations_valid and provenance_valid and detection_valid and diagnostic_boundary_valid)
         cases.append({
             "sample_id": sample_id,
             "analysis_id": result["analysis_id"],
@@ -74,6 +75,7 @@ def evaluate(records: dict) -> dict:
             "citations_valid": citations_valid,
             "provenance_valid": provenance_valid,
             "detection_valid": detection_valid,
+            "diagnostic_boundary_valid": diagnostic_boundary_valid,
             "review_record": result.get("review"),
             "pass": passed,
             "claims_for_human_review": claims,

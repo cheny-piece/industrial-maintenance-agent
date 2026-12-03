@@ -20,6 +20,7 @@ from app.storage import save_analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger(__name__)
+DIAGNOSTIC_LIMITATION = "仅凭本实验窗口的振动 RMS 和手册片段，不能确定故障根因、故障部位或剩余寿命；建议仅供人工排查。"
 
 
 class AgentState(TypedDict, total=False):
@@ -150,6 +151,8 @@ def verify(state: AgentState) -> dict:
     try:
         if report["status"] not in ("anomaly", "insufficient_evidence"):
             raise ValueError("invalid status")
+        if report["status"] == "anomaly" and not state["detection"]["is_anomaly"]:
+            raise ValueError("anomaly conflicts with measured RMS")
         for key in ("observations", "limitations", "possible_causes", "recommended_checks"):
             if not isinstance(report[key], list):
                 raise ValueError("invalid report field")
@@ -162,6 +165,8 @@ def verify(state: AgentState) -> dict:
                     raise ValueError("unsupported citation")
         if report["status"] == "insufficient_evidence" and (report["possible_causes"] or report["recommended_checks"]):
             raise ValueError("insufficient evidence has conclusions")
+        if DIAGNOSTIC_LIMITATION not in report["limitations"]:
+            report["limitations"].append(DIAGNOSTIC_LIMITATION)
     except (KeyError, TypeError, ValueError) as exc:
         return {"report": _insufficient(f"模型报告引用或格式校验未通过：{exc}", state.get("detection"))}
     return {"report": report}

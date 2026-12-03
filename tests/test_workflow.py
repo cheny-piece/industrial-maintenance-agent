@@ -49,3 +49,25 @@ def test_verify_rejects_fabricated_citation():
     result = workflow.verify(state)
     assert result["report"]["status"] == "insufficient_evidence"
     assert result["report"]["recommended_checks"] == []
+
+
+def test_verify_rejects_anomaly_when_measured_rms_is_normal():
+    state = {"detection": {"is_anomaly": False, "rms": 0.2},
+             "evidence": [{"chunk_id": "p12-c1"}],
+             "report": {"status": "anomaly", "observations": [], "possible_causes": [],
+                        "recommended_checks": [{"text": "检查", "evidence_ids": ["p12-c1"]}],
+                        "limitations": []}}
+    report = workflow.verify(state)["report"]
+    assert report["status"] == "insufficient_evidence"
+    assert report["recommended_checks"] == []
+
+
+def test_verify_adds_fixed_diagnostic_boundary_to_valid_anomaly():
+    state = {"detection": {"is_anomaly": True, "rms": 0.4},
+             "evidence": [{"chunk_id": "p12-c1"}],
+             "report": {"status": "anomaly", "observations": [], "possible_causes": [],
+                        "recommended_checks": [{"text": "检查", "evidence_ids": ["p12-c1"]}],
+                        "limitations": []}}
+    report = workflow.verify(state)["report"]
+    assert report["status"] == "anomaly"
+    assert workflow.DIAGNOSTIC_LIMITATION in report["limitations"]

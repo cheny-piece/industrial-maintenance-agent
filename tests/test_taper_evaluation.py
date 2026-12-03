@@ -1,4 +1,5 @@
 from app import storage
+from app.workflow import DIAGNOSTIC_LIMITATION
 from scripts import evaluate_taper_cases as evaluation
 
 
@@ -79,3 +80,22 @@ def test_latest_failed_run_cannot_be_hidden_by_older_success(tmp_path, monkeypat
     result = evaluation.evaluate(latest)
     assert not result["automatic_pass"]
     assert result["cases"][1]["error_code"] == "llm_failed"
+
+
+def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
+    source = {"source_name": "VIT taper bearing", "source_file_id": "anonymous",
+              "values_sha256": "hash", "sample_rate_hz": 12800,
+              "channel": "x", "window_index": 0, "rpm": 1100}
+    detection = {"rms": 0.6, "is_anomaly": True}
+    monkeypatch.setattr(evaluation, "sample_view", lambda spec: {**source, "detection": detection})
+    record = {"analysis_id": "test", "run_status": "completed", "source": source,
+              "detection": detection, "evidence": [{"chunk_id": "p12"}],
+              "report": {"status": "anomaly", "possible_causes": [],
+                         "recommended_checks": [{"text": "inspect", "evidence_ids": ["p12"]}],
+                         "limitations": []}}
+    first = evaluation.evaluate({"case-e": record})["cases"][1]
+    assert first["citations_valid"] and first["provenance_valid"] and first["detection_valid"]
+    assert not first["diagnostic_boundary_valid"] and not first["pass"]
+    record["report"]["limitations"].append(DIAGNOSTIC_LIMITATION)
+    second = evaluation.evaluate({"case-e": record})["cases"][1]
+    assert second["diagnostic_boundary_valid"] and second["pass"]
