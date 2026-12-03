@@ -1,3 +1,4 @@
+from app import storage
 from scripts import evaluate_taper_cases as evaluation
 
 
@@ -55,3 +56,26 @@ def test_evaluation_rejects_stale_detection_even_with_matching_window(monkeypatc
     assert result["cases"][0]["provenance_valid"]
     assert not result["cases"][0]["detection_valid"]
     assert not result["cases"][0]["pass"]
+
+
+def test_latest_failed_run_cannot_be_hidden_by_older_success(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "analyses.db")
+    monkeypatch.setattr(evaluation, "connect", storage.connect)
+    for analysis_id, status, timestamp in (
+        ("old", "completed", "2026-01-01T00:00:00+00:00"),
+        ("new", "failed", "2026-01-02T00:00:00+00:00"),
+    ):
+        storage.save_analysis({
+            "analysis_id": analysis_id, "sample_id": "case-e", "created_at": timestamp,
+            "run_status": status, "error_code": "llm_failed" if status == "failed" else None,
+        })
+    latest = evaluation.latest_records()
+    assert latest["case-e"]["analysis_id"] == "new"
+    monkeypatch.setattr(evaluation, "sample_view", lambda spec: {
+        "source_name": "VIT taper bearing", "source_file_id": "anonymous",
+        "values_sha256": "hash", "sample_rate_hz": 12800, "channel": "x",
+        "window_index": 0, "rpm": 1100, "detection": {"rms": 0.2},
+    })
+    result = evaluation.evaluate(latest)
+    assert not result["automatic_pass"]
+    assert result["cases"][1]["error_code"] == "llm_failed"

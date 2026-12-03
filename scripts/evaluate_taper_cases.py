@@ -24,7 +24,7 @@ def latest_records() -> dict:
     for row in rows:
         item = json.loads(row["payload"])
         sample_id = item.get("sample_id")
-        if sample_id in EXPECTED and sample_id not in found and item.get("run_status") == "completed":
+        if sample_id in EXPECTED and sample_id not in found:
             item["review"] = ({"decision": row["decision"], "note": row["note"], "reviewed_at": row["reviewed_at"]}
                               if row["decision"] else None)
             found[sample_id] = item
@@ -37,7 +37,7 @@ def evaluate(records: dict) -> dict:
         spec = get_spec(sample_id)
         result = records.get(sample_id)
         if result is None:
-            cases.append({"sample_id": sample_id, "pass": False, "reason": "missing_completed_analysis"})
+            cases.append({"sample_id": sample_id, "pass": False, "reason": "missing_analysis"})
             continue
         view = sample_view(spec)
         report = result.get("report") or {}
@@ -67,6 +67,8 @@ def evaluate(records: dict) -> dict:
             "analysis_id": result["analysis_id"],
             "expected_status": expected,
             "actual_status": report.get("status"),
+            "run_status": result.get("run_status"),
+            "error_code": result.get("error_code"),
             "rms_g": result["detection"]["rms"] if result.get("detection") else None,
             "source": result.get("source"),
             "citations_valid": citations_valid,
