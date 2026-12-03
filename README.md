@@ -4,6 +4,8 @@
 
 完整目标、数据流、模型、接口与验收标准见 [开发文档](docs/DEVELOPMENT_PLAN.md)。
 
+项目代码采用 [MIT 许可证](LICENSE)。CWRU、VIT、Zenodo 指标数据及 SKF 手册均由原发布方提供，本仓库不包含这些原始文件；使用时遵循各自来源与许可说明。
+
 ## 本地运行样例 API
 
 从 [CWRU 正常基线](https://engineering.case.edu/bearingdatacenter/normal-baseline-data) 下载 `Normal_0`（`97.mat`），从 [12k Drive End Bearing Fault Data](https://engineering.case.edu/bearingdatacenter/12k-drive-end-bearing-fault-data) 下载 `IR007_0`（`105.mat`），放入 `data/raw/`。原始文件不进入 Git。
@@ -33,7 +35,7 @@ python -m scripts.build_index
 
 ## 启动完整演示
 
-复制 `.env.example` 为 `.env`，在本机填入 `DEEPSEEK_API_KEY`；不要提交或分享密钥。完成上述数据与手册准备后运行 `uvicorn app.main:app --reload`，打开 `http://127.0.0.1:8000/`。三个样例分别演示正常、振动异常和无法确定具体根因；页面可确认或驳回报告，刷新后会恢复上次分析。报告基于实验数据和手册片段，只提供排查辅助。
+复制 `.env.example` 为 `.env`，在本机填入 `DEEPSEEK_API_KEY`；不要提交或分享密钥。完成波形数据与手册准备后运行 `uvicorn app.main:app --reload`，打开 `http://127.0.0.1:8000/`。CWRU 三个样例分别演示正常、振动异常和无法确定具体根因；准备 VIT 数据后还会显示两个锥滚子轴承样例。页面可确认或驳回报告，刷新后会恢复上次分析。报告基于实验数据和手册片段，只提供排查辅助。
 
 开发验证：`pip install -r requirements-dev.txt && pytest -q`。自动测试使用合成窗口和模拟模型，不需要 DeepSeek Key；真实模型调用需自行配置 Key。
 
