@@ -9,22 +9,24 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from app.source_manifest import TAPER_MD5
+
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "vit-taper"
 OUT = ROOT / "logs" / "taper_data_validation.json"
 SOURCE = "https://zenodo.org/records/22109737"
 FILES = {
-    "healthy_trial_1": ("H_Trail_1_at_1100_rpm.xlsx", "6816bb6d20bab929440356591c1fab33"),
-    "healthy_trial_2": ("H_Trail_2_at_1100_rpm.xlsx", "ddb67cba46145a61ed61c31c5c60c997"),
-    "roller_fault_trial_1": ("F1_trail1_1100_rpm.xlsx", "9d8dc78b1a9a24820c22074cc7d4eb0a"),
-    "roller_fault_trial_2": ("F1_trail2_1100_rpm.xlsx", "ce47ef795eb5457af65600f10ebb388d"),
+    "healthy_trial_1": ("H_Trail_1_at_1100_rpm.xlsx", TAPER_MD5["H_Trail_1_at_1100_rpm.xlsx"]),
+    "healthy_trial_2": ("H_Trail_2_at_1100_rpm.xlsx", TAPER_MD5["H_Trail_2_at_1100_rpm.xlsx"]),
+    "roller_fault_trial_1": ("F1_trail1_1100_rpm.xlsx", TAPER_MD5["F1_trail1_1100_rpm.xlsx"]),
+    "roller_fault_trial_2": ("F1_trail2_1100_rpm.xlsx", TAPER_MD5["F1_trail2_1100_rpm.xlsx"]),
 }
 CROSS_SPEED_FILES = {
-    "healthy_1300_trial_1": ("H_Trail_1_at_1300_rpm.xlsx", "5a3c3edb2a44e2c18ef2742797ff8c4f"),
-    "healthy_1300_trial_2": ("H_Trail_2_at_1300_rpm.xlsx", "9ed68998d8a65bebfdc71b0f6163fa0d"),
-    "roller_fault_1300_trial_1": ("F1_trail1_1300_rpm.xlsx", "fc8431434da444201bfd3257a7dc905b"),
-    "roller_fault_1300_trial_2": ("F1_trail2_1300_rpm.xlsx", "15558eb805ac0cdc632a6e502f87dfa8"),
+    "healthy_1300_trial_1": ("H_Trail_1_at_1300_rpm.xlsx", TAPER_MD5["H_Trail_1_at_1300_rpm.xlsx"]),
+    "healthy_1300_trial_2": ("H_Trail_2_at_1300_rpm.xlsx", TAPER_MD5["H_Trail_2_at_1300_rpm.xlsx"]),
+    "roller_fault_1300_trial_1": ("F1_trail1_1300_rpm.xlsx", TAPER_MD5["F1_trail1_1300_rpm.xlsx"]),
+    "roller_fault_1300_trial_2": ("F1_trail2_1300_rpm.xlsx", TAPER_MD5["F1_trail2_1300_rpm.xlsx"]),
 }
 EXPECTED_STEP = 1 / 12800
 

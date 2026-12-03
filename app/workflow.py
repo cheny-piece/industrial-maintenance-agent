@@ -202,7 +202,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
             error_code = "missing_api_key"
         elif str(exc) == "llm_failed":
             error_code = "llm_failed"
-        elif isinstance(exc, FileNotFoundError):
+        elif isinstance(exc, (FileNotFoundError, ValueError)):
             error_code = "index_unavailable" if "index" in str(exc) or "chunks.json" in str(exc) else "data_unavailable"
         else:
             error_code = "analysis_failed"

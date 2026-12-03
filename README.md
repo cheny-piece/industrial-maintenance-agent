@@ -67,7 +67,7 @@ python -m scripts.build_index
 
 [Vellore Institute of Technology 锥滚子轴承数据](https://zenodo.org/records/22109737)采用 CC BY 4.0，作者 T. Narendiranath Babu，DOI：10.5281/zenodo.22109737。运行 `python -m scripts.validate_taper_data --download` 获取同为 1100 rpm 的健康与滚动体故障各两个试次，共四份原始 XLSX，并核对官方 MD5、时间列、三轴振动列及单位；也可以手动从官方页面下载到 `data/raw/vit-taper/` 再运行不带 `--download` 的命令。审计输出在 `logs/taper_data_validation.json`，原始文件不提交 Git。
 
-四份文件已实测可解析，采样间隔为 1/12800 秒，振动单位为 g。去均值后 x 轴 RMS：健康两次约 0.201g、0.207g，故障两次约 0.597g、0.566g。
+四份文件已实测可解析，采样间隔为 1/12800 秒，振动单位为 g。应用读取 VIT 文件时也会核对官方 MD5；文件改变会返回数据不可用，避免把被替换的波形沿用旧基线分析。去均值后 x 轴 RMS：健康两次约 0.201g、0.207g，故障两次约 0.597g、0.566g。
 
 下载后，页面会增加 `case-d`（健康第二试次）和 `case-e`（故障第二试次）。两者均取 x 轴首个完整 1 秒窗口；仅用健康第一试次的完整 1 秒窗口建立去均值 RMS 基线，阈值为其中最大值的 1.1 倍。页面不向 Agent 提供故障标签；分析记录保存来源文件的匿名 ID、窗口 SHA-256、采样率和通道。`python -m scripts.evaluate_taper_cases` 默认复核已保存的两例；加 `--live` 才重新分析，其中异常例会调用 DeepSeek。状态、引用 ID、来源指纹和复核备注覆盖数写入 `logs/taper_case_evaluation.json`；备注覆盖数不代表独立工程师的语义审阅。
 

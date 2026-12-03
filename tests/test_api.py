@@ -54,13 +54,9 @@ def test_list_samples_works_with_only_vit_data(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "RAW_DIR", tmp_path)
     signal = np.tile(np.sin(2 * np.pi * 50 * np.arange(data.TAPER_WINDOW_SIZE) / data.TAPER_RATE_HZ), 2)
     monkeypatch.setattr(data, "load_taper_signal", lambda filename: signal)
-    data.taper_baseline.cache_clear()
-    try:
-        response = TestClient(app).get("/api/samples")
-        assert response.status_code == 200
-        assert [item["sample_id"] for item in response.json()] == ["case-d", "case-e"]
-    finally:
-        data.taper_baseline.cache_clear()
+    response = TestClient(app).get("/api/samples")
+    assert response.status_code == 200
+    assert [item["sample_id"] for item in response.json()] == ["case-d", "case-e"]
 
 
 def test_zero_baseline_is_reported_as_unavailable(tmp_path, monkeypatch):
@@ -70,10 +66,6 @@ def test_zero_baseline_is_reported_as_unavailable(tmp_path, monkeypatch):
         (folder / filename).touch()
     monkeypatch.setattr(data, "RAW_DIR", tmp_path)
     monkeypatch.setattr(data, "load_taper_signal", lambda filename: np.ones(data.TAPER_WINDOW_SIZE * 2))
-    data.taper_baseline.cache_clear()
-    try:
-        response = TestClient(app).get("/api/samples/case-d")
-        assert response.status_code == 503
-        assert response.json()["detail"]["code"] == "data_unavailable"
-    finally:
-        data.taper_baseline.cache_clear()
+    response = TestClient(app).get("/api/samples/case-d")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "data_unavailable"

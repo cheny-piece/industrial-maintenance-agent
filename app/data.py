@@ -11,6 +11,8 @@ import numpy as np
 from scipy.io import loadmat
 from openpyxl import load_workbook
 
+from app.source_manifest import verify_taper_file
+
 
 RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
 SAMPLE_RATE_HZ = 12_000
@@ -62,11 +64,17 @@ def load_signal(file_id: int) -> np.ndarray:
     return values
 
 
-@lru_cache(maxsize=3)
 def load_taper_signal(filename: str) -> np.ndarray:
     path = RAW_DIR / "vit-taper" / filename
     if not path.is_file():
         raise FileNotFoundError(f"缺少 {filename}；请运行 python -m scripts.validate_taper_data --download")
+    verify_taper_file(path)
+    return _parse_taper_signal(path)
+
+
+@lru_cache(maxsize=8)
+def _parse_taper_signal(path: Path) -> np.ndarray:
+    filename = path.name
     book = load_workbook(path, read_only=True, data_only=True)
     try:
         rows = book.active.iter_rows(values_only=True)
@@ -121,7 +129,6 @@ def baseline() -> tuple[float, float]:
     return reference, limit
 
 
-@lru_cache(maxsize=1)
 def taper_baseline() -> tuple[float, float]:
     values = load_taper_signal("H_Trail_1_at_1100_rpm.xlsx")
     windows = values[: len(values) // TAPER_WINDOW_SIZE * TAPER_WINDOW_SIZE].reshape(-1, TAPER_WINDOW_SIZE)
