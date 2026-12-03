@@ -6,22 +6,34 @@
 
 项目代码采用 [MIT 许可证](LICENSE)。CWRU、VIT、Zenodo 指标数据及 SKF 手册均由原发布方提供，本仓库不包含这些原始文件；使用时遵循各自来源与许可说明。
 
-## 本地运行样例 API
+## 快速运行
 
-从 [CWRU 正常基线](https://engineering.case.edu/bearingdatacenter/normal-baseline-data) 下载 `Normal_0`（`97.mat`），从 [12k Drive End Bearing Fault Data](https://engineering.case.edu/bearingdatacenter/12k-drive-end-bearing-fault-data) 下载 `IR007_0`（`105.mat`），放入 `data/raw/`。原始文件不进入 Git。
-
-在 WSL 中运行：
+需要 Python 3.10 或更新版本；CI 使用 Python 3.12。以 WSL 为例：
 
 ```bash
 cd /mnt/e/workspace/industrial-maintenance-agent
-sudo apt update && sudo apt install -y python3.12-venv
+python3 --version
+sudo apt update && sudo apt install -y python3-venv
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+python -m scripts.validate_taper_data --download
+```
+
+从下文链接获取 SKF 手册 PDF，保存到 `data/raw/skf-troubleshooting.pdf`，然后运行：
+
+```bash
+python -m scripts.build_index
+cp .env.example .env
+# 在 .env 中填入 DEEPSEEK_API_KEY
 uvicorn app.main:app --reload
 ```
 
-打开 `http://127.0.0.1:8000/docs`，或访问 `/api/samples` 和 `/api/samples/case-b`。`case-a` 是正常窗口，`case-b` 和 `case-c` 使用故障文件的不同窗口；标签仅用于评估，API 不向分析流程提供标签。样例列表只显示本地已具备原始文件和基线的案例；可以只准备下文的 VIT 波形数据。直接访问缺少数据的单个案例仍返回 `503 data_unavailable`。
+打开 `http://127.0.0.1:8000/` 即可选择 VIT 波形案例。原始数据与索引只保存在本地，不进入 Git。样例列表只显示已具备文件和基线的案例；直接访问缺少数据的单个案例返回 `503 data_unavailable`。
+
+## 可选 CWRU 案例
+
+从 [CWRU 正常基线](https://engineering.case.edu/bearingdatacenter/normal-baseline-data) 下载 `Normal_0`（`97.mat`），从 [12k Drive End Bearing Fault Data](https://engineering.case.edu/bearingdatacenter/12k-drive-end-bearing-fault-data) 下载 `IR007_0`（`105.mat`），放入 `data/raw/`。`case-a` 是正常窗口，`case-b` 和 `case-c` 使用故障文件的不同窗口；标签仅用于评估，API 不向分析流程提供标签。可访问 `/api/samples` 和 `/api/samples/case-b` 检查样例。CWRU 原始文件不进入 Git。
 
 ## 本地维护手册索引
 
