@@ -109,6 +109,10 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 后续审计发现公开状态 4–7 的 13,082 行全部出现 `a-Peak < a-RMS`，且 `Crest` 与数据页描述的 `a-Peak / a-RMS` 不符。字段单位或处理口径尚未核实，不能断言原始数据错误；当前质量门槛对这四类案例直接返回 `insufficient_evidence`，不检索手册或调用 DeepSeek。其余三类继续探索性分析。七案例最新自动检查 7/7 通过，其中四例为质量门槛触发；人工复核记录 1/7。历史报告仍保留在 SQLite，不作为最新评估结果。
 
+[该系列较早的原始数据说明](https://zenodo.org/records/7589904)明确将 `a-RMS` 和 `a-Peak` 都标为 m/s²、`Crest` 定义为 Peak/RMS；但不能据此直接证明扩展版 CSV 的处理过程一致。当前门槛是保守暂停解释，须由数据作者或原始采集说明澄清字段后才能移除。
+
+下一候选是[渥太华大学 UORED-VAFCLS v5](https://data.mendeley.com/datasets/y2px5tg92h/5)，官方许可 CC BY 4.0，20 个轴承各有健康、发展中、故障三个阶段，共 60 组 42 kHz、10 秒原始数据，包含振动、声学、载荷、速度及温度信息。该结构允许按物理轴承 ID 分组评估，避免同一轴承不同阶段或窗口跨训练与测试。尚未下载和核查文件布局；本环境访问 Mendeley 文件 API 时 TLS 握手失败。迁移前必须取得至少一组原始文件，核对通道单位、标签和轴承 ID，并明确训练/评估按轴承分组。当前 Zenodo 指标数据保留为质量门槛示例，不再作为诊断性能依据。
+
 ## 9. Git 与开源约定
 
 `main` 保持可演示版本，`develop` 集成已验证工作；任务从 `develop` 创建 `feature/*`、`fix/*`、`docs/*` 分支。合入前检查功能、固定案例结果、数据来源及密钥。API Key、原始大数据、PDF、索引、SQLite 和日志均不提交。仓库：[cheny-piece/industrial-maintenance-agent](https://github.com/cheny-piece/industrial-maintenance-agent)。正式对外称为开源前，补充明确许可证。
