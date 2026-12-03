@@ -65,8 +65,8 @@ def audit() -> dict:
         })
     healthy_holdout = next(item for item in recordings if item["recording"] == "healthy_1300_trial_1")
     fault_holdouts = [item for item in recordings if item["expected_condition"] == "seeded_roller_fault"]
-    transfer_sanity_pass = (healthy_holdout["above_1100_threshold"] == 0 and
-                            all(item["above_1100_threshold"] == item["window_count"] for item in fault_holdouts))
+    observed_failure = (healthy_holdout["above_1100_threshold"] > 0 or
+                        any(item["above_1100_threshold"] < item["window_count"] for item in fault_holdouts))
     return {
         "source": "https://zenodo.org/records/22109737",
         "sampling_unit": "one complete one-second window; windows within one recording are correlated",
@@ -81,7 +81,7 @@ def audit() -> dict:
             "byte_identical": duplicate_confirmed,
             "reason": "identical files carry different speed labels; true speed cannot be inferred",
         },
-        "cross_speed_transfer_supported": transfer_sanity_pass,
+        "cross_speed_transfer_assessment": "observed_failure" if observed_failure else "inconclusive",
         "validated_files": [{"recording": item["label"], "md5": item["md5"], "rows": item["rows"]} for item in validated],
         "recordings_1100": recordings_1100,
         "recordings_1300": recordings,
@@ -103,7 +103,7 @@ def main() -> None:
     for item in result["recordings_1100"]:
         print(item["recording"], item["above_1100_threshold"], "/", item["window_count"], "above threshold")
     print("1300 healthy holdout alarms", result["healthy_1300_holdout_false_alarms_with_1100_threshold"], "/", result["healthy_1300_holdout_windows"])
-    print("cross_speed_transfer_supported", result["cross_speed_transfer_supported"])
+    print("cross_speed_transfer_assessment", result["cross_speed_transfer_assessment"])
     print(OUT)
 
 

@@ -24,13 +24,17 @@ def test_cross_speed_audit_exposes_healthy_false_alarms(monkeypatch):
     assert [x["above_1100_threshold"] for x in result["recordings_1100"]] == [0, 0, 1, 1]
     assert result["excluded_recording"]["byte_identical"]
     assert all(x["recording"] != "healthy_1300_trial_2" for x in result["recordings_1300"])
-    assert not result["cross_speed_transfer_supported"]
+    assert result["cross_speed_transfer_assessment"] == "observed_failure"
 
     levels["H_Trail_1_at_1300_rpm.xlsx"] = [0.2, 0.21]
     levels["F1_trail2_1300_rpm.xlsx"] = [0.2]
     result = audit.audit()
     assert result["healthy_1300_holdout_false_alarms_with_1100_threshold"] == 0
-    assert not result["cross_speed_transfer_supported"]
+    assert result["cross_speed_transfer_assessment"] == "observed_failure"
+
+    levels["F1_trail2_1300_rpm.xlsx"] = [0.55]
+    result = audit.audit()
+    assert result["cross_speed_transfer_assessment"] == "inconclusive"
 
     monkeypatch.setattr(audit, "verify_duplicate_trial", lambda: False)
     with pytest.raises(ValueError, match="重复性"):
