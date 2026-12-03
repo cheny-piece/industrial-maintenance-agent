@@ -20,12 +20,18 @@ FILES = {
     "roller_fault_trial_1": ("F1_trail1_1100_rpm.xlsx", "9d8dc78b1a9a24820c22074cc7d4eb0a"),
     "roller_fault_trial_2": ("F1_trail2_1100_rpm.xlsx", "ce47ef795eb5457af65600f10ebb388d"),
 }
+CROSS_SPEED_FILES = {
+    "healthy_1300_trial_1": ("H_Trail_1_at_1300_rpm.xlsx", "5a3c3edb2a44e2c18ef2742797ff8c4f"),
+    "healthy_1300_trial_2": ("H_Trail_2_at_1300_rpm.xlsx", "9ed68998d8a65bebfdc71b0f6163fa0d"),
+    "roller_fault_1300_trial_1": ("F1_trail1_1300_rpm.xlsx", "fc8431434da444201bfd3257a7dc905b"),
+    "roller_fault_1300_trial_2": ("F1_trail2_1300_rpm.xlsx", "15558eb805ac0cdc632a6e502f87dfa8"),
+}
 EXPECTED_STEP = 1 / 12800
 
 
-def download_missing() -> None:
+def download_missing(files=FILES) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
-    for filename, expected_md5 in FILES.values():
+    for filename, expected_md5 in files.values():
         path = RAW / filename
         if path.exists():
             continue
@@ -93,12 +99,14 @@ def validate_one(label: str, filename: str, expected_md5: str) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--download", action="store_true", help="download missing files from Zenodo")
+    parser.add_argument("--cross-speed", action="store_true", help="also validate four 1300 rpm files")
     args = parser.parse_args()
+    files = {**FILES, **CROSS_SPEED_FILES} if args.cross_speed else FILES
     if args.download:
-        download_missing()
-    results = [validate_one(label, *spec) for label, spec in FILES.items()]
+        download_missing(files)
+    results = [validate_one(label, *spec) for label, spec in files.items()]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"source": SOURCE, "license": "CC BY 4.0", "rpm": 1100, "files": results}, ensure_ascii=False, indent=2), encoding="utf-8")
+    OUT.write_text(json.dumps({"source": SOURCE, "license": "CC BY 4.0", "speeds_rpm": [1100, 1300] if args.cross_speed else [1100], "files": results}, ensure_ascii=False, indent=2), encoding="utf-8")
     for item in results:
         print(item["label"], item["rows"], "rows", item["duration_s"], "s", item["axis_centered_rms_g"])
     print(OUT)
