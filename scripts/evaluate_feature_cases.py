@@ -50,12 +50,12 @@ def evaluate(records: dict) -> dict:
         cases.append({"case_id": case_id, "analysis_id": item["analysis_id"], "status": report["status"],
                       "citations_valid": bool(cited), "label_blind_record": label_blind, "provenance_valid": provenance_valid,
                       "data_quality_flags": flags, "quality_gate_pass": quality_gate_pass, "pass": passed,
-                      "human_review": item["review"],
+                      "review_record": item["review"],
                       "claims_for_human_review": claims, "evidence_for_human_review": item["evidence"]})
-    reviewed = sum(bool(c.get("human_review") and c["human_review"].get("note")) for c in cases)
+    reviewed = sum(bool(c.get("review_record") and c["review_record"].get("note")) for c in cases)
     return {"source": "https://zenodo.org/records/16842422", "evaluation_scope": "report structure and citations only; no independent device split or fault accuracy", "cases": cases,
-            "automatic_pass": all(c["pass"] for c in cases), "human_review_coverage": f"{reviewed}/{len(cases)}",
-            "semantic_review": "recorded_for_all_cases" if reviewed == len(cases) else "pending_human_review"}
+            "automatic_pass": all(c["pass"] for c in cases), "review_note_coverage": f"{reviewed}/{len(cases)}",
+            "independent_engineer_review": "not_yet_conducted"}
 
 
 def main() -> None:
@@ -68,7 +68,7 @@ def main() -> None:
     result = evaluate(latest_records())
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("automatic_pass", result["automatic_pass"], "completed", sum(c["pass"] for c in result["cases"]), "/", len(result["cases"]), "human_review", result["human_review_coverage"])
+    print("automatic_pass", result["automatic_pass"], "completed", sum(c["pass"] for c in result["cases"]), "/", len(result["cases"]), "review_notes", result["review_note_coverage"])
     print(OUT)
     if not result["automatic_pass"]:
         raise SystemExit(1)

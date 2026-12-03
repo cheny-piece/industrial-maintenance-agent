@@ -47,4 +47,4 @@ python -m scripts.build_index
 
 数据质量审计还发现：公开状态 4–7 的全部 13,082 行均有 `a-Peak < a-RMS`，且 `Crest` 与数据页描述的 `a-Peak / a-RMS` 关系明显不符。字段可能采用不同单位或处理口径，尚未核实。页面在选择这些案例时提前提示；分析流程直接返回 `insufficient_evidence`，不调用 DeepSeek。这表示数据定义待核实，不表示原始数据一定错误。
 
-“探索排查方向”调用独立的 LangGraph 流程：只把该行五个指标交给 DeepSeek，不传公开标签；检索 SKF 手册后生成有引用的待检查方向，不做异常阈值判断。`POST /api/open-cases/{case_id}/analyses` 创建并保存报告，记录官方来源、CSV 行号和文件 MD5。页面确认或驳回指标报告时要求写明理由，刷新后恢复记录；公开标签需在复核后主动揭示。运行 `python -m scripts.evaluate_feature_cases --live` 可对 7 条固定案例重新调用 DeepSeek，去掉 `--live` 则复核已保存报告，结果在 `logs/feature_case_evaluation.json`，包含人工复核覆盖数。自动评估只检查结构、引用、来源和标签隔离；语义需人工复核，结果不能解释为故障分类准确率。
+“探索排查方向”调用独立的 LangGraph 流程：只把该行五个指标交给 DeepSeek，不传公开标签；检索 SKF 手册后生成有引用的待检查方向，不做异常阈值判断。`POST /api/open-cases/{case_id}/analyses` 创建并保存报告，记录官方来源、CSV 行号和文件 MD5。页面确认或驳回指标报告时要求写明理由，刷新后恢复记录；公开标签需在复核后主动揭示。运行 `python -m scripts.evaluate_feature_cases --live` 可对 7 条固定案例重新调用 DeepSeek，去掉 `--live` 则复核已保存报告，结果在 `logs/feature_case_evaluation.json`，包含复核备注覆盖数。自动评估只检查结构、引用、来源和标签隔离；目前的备注包含开发验收记录，尚无独立工程师语义评估，结果不能解释为故障分类准确率。
