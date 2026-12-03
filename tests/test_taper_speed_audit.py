@@ -1,6 +1,24 @@
 import pytest
+from hashlib import md5
 
 from scripts import audit_taper_speed as audit
+from app import source_manifest
+
+
+def test_duplicate_trial_checks_bytes_and_missing_counterpart(tmp_path, monkeypatch):
+    folder = tmp_path / "vit-taper"
+    folder.mkdir()
+    first = folder / "H_Trail_2_at_1300_rpm.xlsx"
+    counterpart = folder / audit.DUPLICATE_1500
+    first.write_bytes(b"same recording")
+    monkeypatch.setattr(audit, "RAW_DIR", tmp_path)
+    with pytest.raises(FileNotFoundError):
+        audit.verify_duplicate_trial()
+    counterpart.write_bytes(first.read_bytes())
+    monkeypatch.setitem(source_manifest.TAPER_MD5, counterpart.name, md5(counterpart.read_bytes()).hexdigest())
+    assert audit.verify_duplicate_trial()
+    first.write_bytes(b"different recording")
+    assert not audit.verify_duplicate_trial()
 
 
 def test_cross_speed_audit_exposes_healthy_false_alarms(monkeypatch):
