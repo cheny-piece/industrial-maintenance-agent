@@ -39,6 +39,9 @@ def audit() -> dict:
             "above_1300_threshold": sum(value > limit_1300 for value in levels),
         })
     healthy_holdout = next(item for item in recordings if item["recording"] == "healthy_1300_trial_2")
+    fault_holdouts = [item for item in recordings if item["expected_condition"] == "seeded_roller_fault"]
+    transfer_sanity_pass = (healthy_holdout["above_1100_threshold"] == 0 and
+                            all(item["above_1100_threshold"] == item["window_count"] for item in fault_holdouts))
     return {
         "source": "https://zenodo.org/records/22109737",
         "sampling_unit": "one complete one-second window; windows within one recording are correlated",
@@ -46,8 +49,9 @@ def audit() -> dict:
         "1300_threshold_g": limit_1300,
         "1300_threshold_training_recording": "healthy_1300_trial_1",
         "healthy_1300_holdout_false_alarms_with_1100_threshold": healthy_holdout["above_1100_threshold"],
+        "healthy_1300_holdout_false_alarms_with_1300_threshold": healthy_holdout["above_1300_threshold"],
         "healthy_1300_holdout_windows": healthy_holdout["window_count"],
-        "cross_speed_transfer_supported": healthy_holdout["above_1100_threshold"] == 0,
+        "cross_speed_transfer_supported": transfer_sanity_pass,
         "validated_files": [{"recording": item["label"], "md5": item["md5"], "rows": item["rows"]} for item in validated],
         "recordings_1300": recordings,
         "interpretation": "Descriptive data audit, not an estimate of field accuracy or independent-window performance.",
