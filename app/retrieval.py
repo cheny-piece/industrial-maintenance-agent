@@ -1,0 +1,131 @@
+"""Page-aware local retrieval over the SKF troubleshooting chapter."""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+from pypdf import PdfReader
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PDF_PATH = ROOT / "data" / "raw" / "skf-troubleshooting.pdf"
+INDEX_DIR = ROOT / "indexes" / "skf"
+MODEL_NAME = "BAAI/bge-small-en-v1.5"
+VIBRATION_QUERY = "Symptom C excessive vibration levels possible causes and solutions"
+START_PAGE = 8
+END_PAGE = 26
+CHUNK_SIZE = 2500
+OVERLAP = 200
+INDEX_VERSION = 2
+
+
+def evidence_hash_valid(item: dict) -> bool:
+    text = item.get("text")
+    digest = item.get("text_hash")
+    return (isinstance(text, str) and isinstance(digest, str)
+            and hashlib.sha256(text.encode("utf-8")).hexdigest() == digest)
+
+
+def _vibration_column(layout: str) -> str:
+    boundary = next((line.find("Symptom D") for line in layout.splitlines() if "Symptom D" in line), -1)
+    if boundary < 0 or "Symptom C" not in layout:
+        raise ValueError("SKF PDF 第 12 页表格布局已变化，请检查切分")
+    return " ".join(" ".join(line[:boundary] for line in layout.splitlines()).split())
+
+
+def extract_chunks(pdf_path: Path = PDF_PATH) -> list[dict]:
+    if not pdf_path.is_file():
+        raise FileNotFoundError(f"缺少 {pdf_path.name}；请从 SKF 官方媒体库下载")
+    reader = PdfReader(pdf_path)
+    chunks = []
+    for page_number in range(START_PAGE, min(END_PAGE, len(reader.pages)) + 1):
+        page = reader.pages[page_number - 1]
+        if page_number == 12:
+            # SKF page 12 has adjacent Symptom C and D tables. The default
+            # extractor interleaves both columns, so retain only the left one.
+            layout = page.extract_text(extraction_mode="layout") or ""
+            text = _vibration_column(layout)
+        else:
+            text = " ".join((page.extract_text() or "").split())
+        if not text:
+            continue
+        start = 0
+        chunk_number = 0
+        while start < len(text):
+            part = text[start : start + CHUNK_SIZE]
+            chunk_number += 1
+            chunks.append({
+                "chunk_id": f"skf-p{page_number:03d}-c{chunk_number:02d}",
+                "title": "SKF bearing inspection and troubleshooting",
+                "page_number": page_number,
+                "text": part,
+                "text_hash": hashlib.sha256(part.encode("utf-8")).hexdigest(),
+            })
+            if start + CHUNK_SIZE >= len(text):
+                break
+            start += CHUNK_SIZE - OVERLAP
+    if not chunks:
+        raise ValueError("SKF PDF 指定章节未能提取文字")
+    return chunks
+
+
+def _embedder():
+    from fastembed import TextEmbedding
+
+    return TextEmbedding(model_name=MODEL_NAME, cache_dir=str(ROOT / "models"))
+
+
+def build_index(index_dir: Path = INDEX_DIR, pdf_path: Path = PDF_PATH, embedder=None) -> int:
+    chunks = extract_chunks(pdf_path)
+    model = embedder or _embedder()
+    vectors = np.asarray(list(model.embed([item["text"] for item in chunks])), dtype=np.float32)
+    if vectors.ndim != 2 or len(vectors) != len(chunks) or not np.isfinite(vectors).all():
+        raise ValueError("embedding 输出与手册片段不匹配")
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    if np.any(norms == 0):
+        raise ValueError("embedding 包含零向量")
+    vectors /= norms
+    index_dir.mkdir(parents=True, exist_ok=True)
+    (index_dir / "chunks.json").write_text(json.dumps(chunks, ensure_ascii=False), encoding="utf-8")
+    np.save(index_dir / "vectors.npy", vectors)
+    (index_dir / "meta.json").write_text(json.dumps({
+        "model_name": MODEL_NAME,
+        "pdf_sha256": hashlib.sha256(pdf_path.read_bytes()).hexdigest(),
+        "chunk_count": len(chunks),
+        "chunk_size": CHUNK_SIZE,
+        "index_version": INDEX_VERSION,
+    }), encoding="utf-8")
+    return len(chunks)
+
+
+def search(query: str, top_k: int = 4, index_dir: Path = INDEX_DIR, embedder=None) -> list[dict]:
+    if not query.strip() or len(query) > 300:
+        raise ValueError("查询应为 1 到 300 字")
+    meta = json.loads((index_dir / "meta.json").read_text(encoding="utf-8"))
+    if (meta["model_name"] != MODEL_NAME or meta["pdf_sha256"] != hashlib.sha256(PDF_PATH.read_bytes()).hexdigest()
+            or meta.get("chunk_size") != CHUNK_SIZE or meta.get("index_version") != INDEX_VERSION):
+        raise ValueError("手册或 embedding 模型已变化，请重建索引")
+    chunks = json.loads((index_dir / "chunks.json").read_text(encoding="utf-8"))
+    vectors = np.load(index_dir / "vectors.npy", allow_pickle=False)
+    if len(chunks) != len(vectors) or meta["chunk_count"] != len(chunks):
+        raise ValueError("检索索引不完整，请重建")
+    if not all(isinstance(item, dict) and evidence_hash_valid(item) for item in chunks):
+        raise ValueError("手册片段文本与哈希不符，请重建索引")
+    model = embedder or _embedder()
+    query_vector = np.asarray(next(iter(model.embed([query]))), dtype=np.float32)
+    query_norm = np.linalg.norm(query_vector)
+    if not np.isfinite(query_norm) or query_norm == 0:
+        raise ValueError("查询 embedding 无效")
+    query_vector /= query_norm
+    scores = vectors @ query_vector
+    indices = np.argsort(scores)[::-1][:top_k]
+    return [{**chunks[int(i)], "score": float(scores[i])} for i in indices]
+
+
+def search_vibration() -> list[dict]:
+    """Retrieve the manual evidence for the fixed MVP vibration workflow."""
+    candidates = search(VIBRATION_QUERY, top_k=100)
+    symptom = [item for item in candidates if item["page_number"] == 12]
+    monitoring = [item for item in candidates if item["page_number"] == 9 and "Monitoring noise and vibration" in item["text"]]
+    return symptom[:1] + monitoring[:1]
