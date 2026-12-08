@@ -34,3 +34,26 @@ def test_cwru_custom_question_cannot_pass_fixed_case(monkeypatch):
     result = evaluate.evaluate({"case-a": record})
     assert not result["cases"][0]["pass"]
     assert result["cases"][0]["reason"] == "question_mismatch"
+
+
+def test_cwru_evaluation_recomputes_source_and_rms(monkeypatch):
+    monkeypatch.setattr(evaluate, "search_vibration", lambda: [{"page_number": 12}])
+    source = {"source_name": "CWRU bearing", "source_url": "official",
+              "source_md5": None, "source_file_id": "97", "values_sha256": "window",
+              "sample_rate_hz": 12000, "channel": "DE", "window_index": 10, "rpm": None}
+    detection = {"rms": 0.1, "baseline_rms": 0.1, "rms_ratio": 1.0,
+                 "threshold_ratio": 1.1, "is_anomaly": False}
+    monkeypatch.setattr(evaluate, "sample_view", lambda spec: {**source, "detection": detection})
+    record = {"analysis_id": "a", "run_status": "completed",
+              "question": get_spec("case-a").default_question,
+              "source": source.copy(), "detection": detection.copy(), "evidence": [],
+              "report": {"status": "normal", "possible_causes": [], "recommended_checks": []},
+              "latency_ms": 1, "token_usage": {}}
+    assert evaluate.evaluate({"case-a": record})["cases"][0]["pass"]
+    record["source"]["values_sha256"] = "other-window"
+    changed_source = evaluate.evaluate({"case-a": record})["cases"][0]
+    assert not changed_source["provenance_valid"] and not changed_source["pass"]
+    record["source"] = source.copy()
+    record["detection"]["rms"] = 0.2
+    changed_rms = evaluate.evaluate({"case-a": record})["cases"][0]
+    assert not changed_rms["detection_valid"] and not changed_rms["pass"]
