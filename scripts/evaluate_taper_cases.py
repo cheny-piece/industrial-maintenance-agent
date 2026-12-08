@@ -13,6 +13,7 @@ from app.workflow import DIAGNOSTIC_LIMITATION, run_analysis
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "logs" / "taper_case_evaluation.json"
+REVIEW_PACKET = ROOT / "logs" / "taper_review_packet.md"
 EXPECTED = {"case-d": "normal", "case-e": "anomaly"}
 
 
@@ -96,6 +97,41 @@ def evaluate(records: dict) -> dict:
     }
 
 
+def render_review_packet(result: dict) -> str:
+    lines = [
+        "# VIT 轴承维护报告独立复核单", "",
+        "范围：1100 rpm、x 通道、两个留出录制文件的首个完整 1 秒窗口。",
+        "自动通过仅表示结构、指标、来源与引用哈希一致；请逐条判断手册语义是否支持建议。",
+        "请勿将开发者自查或本表空白项计作独立工程师审阅。", "",
+    ]
+    for case in result["cases"]:
+        lines += [f"## {case['sample_id']}", ""]
+        if not case.get("pass"):
+            lines += [f"自动检查未通过：{case.get('reason') or case.get('error_code') or '查看 JSON 详情'}", ""]
+            continue
+        source = case["source"]
+        lines += [
+            f"- 分析 ID：`{case['analysis_id']}`",
+            f"- 来源：{source['source_url']}",
+            f"- 官方原文件 MD5：`{source['source_md5']}`；匿名文件 ID：`{source['source_file_id']}`",
+            f"- 窗口 SHA-256：`{source['values_sha256']}`；窗口序号：{source['window_index']}",
+            f"- RMS：{case['rms_g']:.6f} g；报告状态：`{case['actual_status']}`", "",
+            "### 待核对的表述", "",
+        ]
+        claims = case["claims_for_human_review"]
+        lines += [f"- {claim['text']} （引用：{', '.join(claim['evidence_ids'])}）" for claim in claims] or ["- 无", ""]
+        lines += ["", "### 引用原文", ""]
+        for evidence in case["evidence_for_human_review"]:
+            lines += [f"#### {evidence['chunk_id']} · PDF 第 {evidence['page_number']} 页", "",
+                      evidence["text"], ""]
+        if not case["evidence_for_human_review"]:
+            lines += ["无引用片段。", ""]
+        lines += ["### 工程师复核", "", "- [ ] 来源和工况适用范围已核对", "- [ ] 每条表述均由所引原文支持",
+                  "- [ ] 没有把表格分类误写成确定因果或确诊", "- [ ] 建议检查动作适合现场约束",
+                  "- 结论（确认/驳回）：", "- 具体理由：", "- 审阅者及日期：", ""]
+    return "\n".join(lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", help="run fresh analyses; case-e calls DeepSeek")
@@ -106,9 +142,10 @@ def main() -> None:
     result = evaluate(latest_records())
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    REVIEW_PACKET.write_text(render_review_packet(result), encoding="utf-8")
     for case in result["cases"]:
         print(case["sample_id"], case["pass"], case["actual_status"])
-    print("automatic_pass", result["automatic_pass"], "review_notes", result["review_note_coverage"], OUT)
+    print("automatic_pass", result["automatic_pass"], "review_notes", result["review_note_coverage"], OUT, REVIEW_PACKET)
     if not result["automatic_pass"]:
         raise SystemExit(1)
 

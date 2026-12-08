@@ -97,7 +97,7 @@ SQLite 用 `analyses.payload` 保存完整结果及引用片段快照，`reviews
 
 ### 独立工程师复核
 
-运行 `python -m scripts.evaluate_taper_cases`，打开 `logs/taper_case_evaluation.json`。对 `case-d`、`case-e` 逐项核对来源链接、官方 MD5、窗口哈希和 RMS；再按 `claims_for_human_review` 的每个引用 ID 阅读 `evidence_for_human_review`，尤其核对 SKF PDF 第 12 页 Table 1c 与第 9 页监测说明。分别判断每条原因是否只作为待排查方向、检查动作是否由所引片段支持、是否把表格层级误写成因果链，以及是否越界断言根因或剩余寿命。通过页面对每份最新报告确认或驳回并写明具体依据；开发者自查不计作独立审阅。当前系统不验证审阅者身份，因此独立审阅完成状态仍需外部证据确认。
+运行 `python -m scripts.evaluate_taper_cases`，打开 `logs/taper_review_packet.md`（机器可读版本为 `logs/taper_case_evaluation.json`）。对 `case-d`、`case-e` 逐项核对来源链接、官方 MD5、窗口哈希和 RMS；再按每个引用 ID 阅读手册原文，尤其核对 SKF PDF 第 12 页 Table 1c 与第 9 页监测说明。分别判断每条原因是否只作为待排查方向、检查动作是否由所引片段支持、是否把表格层级误写成因果链，以及是否越界断言根因或剩余寿命。通过页面对每份最新报告确认或驳回并写明具体依据；开发者自查不计作独立审阅。当前系统不验证审阅者身份，因此独立审阅完成状态仍需外部证据确认。
 
 固定案例评估均读取每个案例最新一次分析；若最新运行失败，输出 `run_status`、`error_code` 和可用的脱敏 `error_detail`，并判定该案例未通过，不用较早的成功报告替代。
 
