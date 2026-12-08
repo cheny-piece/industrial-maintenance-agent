@@ -30,7 +30,7 @@ def case_catalog() -> list[dict]:
         median = statistics.median(float(row["a-RMS"]) for _, row in rows)
         row_number, row = min(rows, key=lambda item: abs(float(item[1]["a-RMS"]) - median))
         cases.append({
-            "case_id": f"zenodo-state-{label}",
+            "case_id": "zenodo-case-" + hashlib.sha256(f"{EXPECTED_MD5}:{row_number}".encode()).hexdigest()[:12],
             "source": SOURCE_URL,
             "source_md5": EXPECTED_MD5,
             "source_row": row_number,

@@ -75,9 +75,27 @@ def read_sample(sample_id: str) -> dict:
 @app.get("/api/open-cases")
 def list_open_cases() -> list[dict]:
     try:
-        return case_catalog()
+        public = [{key: value for key, value in case.items()
+                   if key not in ("published_label", "published_state", "label_group_rows")}
+                  for case in case_catalog()]
+        return sorted(public, key=lambda case: case["case_id"])
     except (FileNotFoundError, ValueError) as exc:
         raise data_error(exc) from exc
+
+
+@app.get("/api/open-cases/{case_id}/label")
+def read_open_case_label(case_id: str, analysis_id: str) -> dict:
+    try:
+        case = get_case(case_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail={"code": "case_not_found", "message": case_id}) from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise data_error(exc) from exc
+    analysis = read_analysis(analysis_id)
+    if (analysis is None or analysis.get("sample_id") != case_id
+            or analysis.get("input_kind") != "feature_metrics" or not analysis.get("review")):
+        raise HTTPException(status_code=403, detail={"code": "review_required", "message": "请先复核该案例的分析"})
+    return {"published_label": case["published_label"], "published_state": case["published_state"]}
 
 
 @app.post("/api/open-cases/{case_id}/analyses", status_code=201)

@@ -58,7 +58,7 @@ python -m scripts.build_index
 
 运行 `python -m scripts.fetch_open_data` 下载 [Zenodo 轴承状态数据集](https://zenodo.org/records/16842422)到 `data/raw/zenodo-bearing/`，脚本会校验官方 MD5。原始数据作者：Vasileios Vlachou、Theoklitos Karakatsanis、Stavros Vologiannidis、Dimitrios Efstathiou、Elisavet Karapalidou、Efstathios Antoniou、Agisilaos Efraimidis、Vassiliki Balaska、Eftychios Vlachou；DOI：10.5281/zenodo.16842422；许可：[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本项目没有修改下载的 CSV；使用或再分发时须保留作者、来源、许可证及修改说明。随后运行 `python -m scripts.evaluate_open_data`，审计结果保存在 `logs/open_data_audit.json`。
 
-该 CSV 有 21,645 行、7 种轴承状态，提供振动指标与温度，不提供原始波形。`GET /api/open-cases` 返回每类一条接近该类 a-RMS 中位数的原始记录及公开标签；页面在人工复核前隐藏标签。相邻行的特征高度重叠，且没有可用于跨设备划分的实验 ID，因此当前仅用作独立案例与数据质量研究，不把随机行切分的分类准确率作为诊断能力。原有 CWRU 波形流程保持独立；两套数据的单位和阈值不混用。
+该 CSV 有 21,645 行、7 种轴承状态，提供振动指标与温度，不提供原始波形。`GET /api/open-cases` 返回每类一条接近该类 a-RMS 中位数的原始记录，但不返回公开标签；案例 ID 也不编码状态。页面在记录人工复核后才通过独立接口揭示标签。这是演示中的盲评流程，不是数据保密机制；官方 CSV 仍可公开查阅。相邻行的特征高度重叠，且没有可用于跨设备划分的实验 ID，因此当前仅用作独立案例与数据质量研究，不把随机行切分的分类准确率作为诊断能力。原有 CWRU 波形流程保持独立；两套数据的单位和阈值不混用。
 
 数据质量审计还发现：公开状态 4–7 的全部 13,082 行均有 `a-Peak < a-RMS`，且 `Crest` 与数据页描述的 `a-Peak / a-RMS` 关系明显不符。字段可能采用不同单位或处理口径，尚未核实。页面在选择这些案例时提前提示；分析流程直接返回 `insufficient_evidence`，不调用 DeepSeek。这表示数据定义待核实，不表示原始数据一定错误。
 
