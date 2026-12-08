@@ -22,6 +22,7 @@ def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypat
     def record(sample_id, status):
         return {
             "analysis_id": sample_id, "run_status": "completed",
+            "question": evaluation.get_spec(sample_id).default_question,
             "source": source.copy(), "detection": expected_detection.copy(), "evidence": [],
             "report": {"status": status, "possible_causes": [], "recommended_checks": []},
         }
@@ -62,6 +63,7 @@ def test_evaluation_rejects_stale_detection_even_with_matching_window(monkeypatc
                  "threshold_ratio": 1.1, "is_anomaly": False}
     monkeypatch.setattr(evaluation, "sample_view", lambda spec: {**source, "detection": detection})
     record = {"analysis_id": "test", "run_status": "completed", "source": source,
+              "question": evaluation.get_spec("case-d").default_question,
               "detection": {**detection, "rms": 0.3}, "evidence": [],
               "report": {"status": "normal", "possible_causes": [], "recommended_checks": []}}
     result = evaluation.evaluate({"case-d": record})
@@ -102,6 +104,7 @@ def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
     detection = {"rms": 0.6, "is_anomaly": True}
     monkeypatch.setattr(evaluation, "sample_view", lambda spec: {**source, "detection": detection})
     record = {"analysis_id": "test", "run_status": "completed", "source": source,
+              "question": evaluation.get_spec("case-e").default_question,
               "detection": detection, "evidence": [evidence("p12")],
               "report": {"status": "anomaly", "possible_causes": [],
                          "recommended_checks": [{"text": "inspect", "evidence_ids": ["p12"]}],
@@ -115,3 +118,7 @@ def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
     record["evidence"][0]["text"] = "changed"
     third = evaluation.evaluate({"case-e": record})["cases"][1]
     assert not third["evidence_integrity_valid"] and not third["pass"]
+    record["evidence"][0]["text"] = "manual"
+    record["question"] = "另一种问题"
+    fourth = evaluation.evaluate({"case-e": record})["cases"][1]
+    assert not fourth["question_valid"] and not fourth["pass"]

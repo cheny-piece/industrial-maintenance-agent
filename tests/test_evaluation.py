@@ -1,4 +1,5 @@
 from app import storage
+from app.data import get_spec
 from scripts import evaluate
 
 
@@ -12,6 +13,7 @@ def test_cwru_latest_failure_is_reported_instead_of_older_success(tmp_path, monk
     ):
         storage.save_analysis({
             "analysis_id": analysis_id, "sample_id": "case-b", "created_at": created_at,
+            "question": get_spec("case-b").default_question,
             "run_status": run_status, "error_code": "llm_failed" if run_status == "failed" else None,
             "error_detail": "http_503" if run_status == "failed" else None,
             "report": None if run_status == "failed" else {"status": "anomaly"},
@@ -23,3 +25,12 @@ def test_cwru_latest_failure_is_reported_instead_of_older_success(tmp_path, monk
     assert case["reason"] == "latest_analysis_failed"
     assert case["error_code"] == "llm_failed"
     assert case["error_detail"] == "http_503"
+
+
+def test_cwru_custom_question_cannot_pass_fixed_case(monkeypatch):
+    monkeypatch.setattr(evaluate, "search_vibration", lambda: [{"page_number": 12}])
+    record = {"analysis_id": "custom", "sample_id": "case-a", "run_status": "completed",
+              "question": "另一种问题", "report": {"status": "normal"}}
+    result = evaluate.evaluate({"case-a": record})
+    assert not result["cases"][0]["pass"]
+    assert result["cases"][0]["reason"] == "question_mismatch"

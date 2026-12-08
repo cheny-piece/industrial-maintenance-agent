@@ -36,6 +36,10 @@ def evaluate(records):
         if item is None:
             results.append({"sample_id": sample_id, "pass": False, "reason": "missing_analysis"})
             continue
+        if item.get("question") != get_spec(sample_id).default_question:
+            results.append({"sample_id": sample_id, "analysis_id": item.get("analysis_id"),
+                            "pass": False, "reason": "question_mismatch"})
+            continue
         if item.get("run_status") != "completed" or not item.get("report"):
             results.append({"sample_id": sample_id, "analysis_id": item.get("analysis_id"),
                             "pass": False, "reason": "latest_analysis_failed",

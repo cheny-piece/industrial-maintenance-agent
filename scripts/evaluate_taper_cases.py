@@ -63,9 +63,10 @@ def evaluate(records: dict) -> dict:
             else saved_detection.get(key) == expected_detection[key]
             for key in expected_detection
         )
+        question_valid = result.get("question") == spec.default_question
         diagnostic_boundary_valid = expected == "normal" or DIAGNOSTIC_LIMITATION in report.get("limitations", [])
         passed = (result["run_status"] == "completed" and report.get("status") == expected
-                  and citations_valid and evidence_integrity_valid and provenance_valid and detection_valid
+                  and question_valid and citations_valid and evidence_integrity_valid and provenance_valid and detection_valid
                   and diagnostic_boundary_valid)
         cases.append({
             "sample_id": sample_id,
@@ -80,6 +81,8 @@ def evaluate(records: dict) -> dict:
             "evidence_integrity_valid": evidence_integrity_valid,
             "provenance_valid": provenance_valid,
             "detection_valid": detection_valid,
+            "question_valid": question_valid,
+            "reason": "question_mismatch" if not question_valid else None,
             "diagnostic_boundary_valid": diagnostic_boundary_valid,
             "review_record": result.get("review"),
             "pass": passed,
