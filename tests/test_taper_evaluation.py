@@ -5,7 +5,8 @@ from scripts import evaluate_taper_cases as evaluation
 
 def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypatch):
     source = {
-        "source_name": "VIT taper bearing", "source_file_id": "anonymous",
+        "source_name": "VIT taper bearing", "source_url": "https://zenodo.org/records/22109737",
+        "source_md5": "official-md5", "source_file_id": "anonymous",
         "values_sha256": "window-hash", "sample_rate_hz": 12800,
         "channel": "x", "window_index": 0, "rpm": 1100,
     }
@@ -39,11 +40,15 @@ def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypat
     result = evaluation.evaluate({"case-d": healthy, "case-e": fault})
     assert result["review_note_coverage"] == "1/2"
     assert result["semantic_review"] == "pending_independent_engineer_review"
+    fault["source"] = source.copy()
+    fault["source"]["source_md5"] = "wrong-md5"
+    assert not evaluation.evaluate({"case-d": healthy, "case-e": fault})["cases"][1]["provenance_valid"]
 
 
 def test_evaluation_rejects_stale_detection_even_with_matching_window(monkeypatch):
     source = {
-        "source_name": "VIT taper bearing", "source_file_id": "anonymous",
+        "source_name": "VIT taper bearing", "source_url": "https://zenodo.org/records/22109737",
+        "source_md5": "official-md5", "source_file_id": "anonymous",
         "values_sha256": "window-hash", "sample_rate_hz": 12800,
         "channel": "x", "window_index": 0, "rpm": 1100,
     }
@@ -73,7 +78,8 @@ def test_latest_failed_run_cannot_be_hidden_by_older_success(tmp_path, monkeypat
     latest = evaluation.latest_records()
     assert latest["case-e"]["analysis_id"] == "new"
     monkeypatch.setattr(evaluation, "sample_view", lambda spec: {
-        "source_name": "VIT taper bearing", "source_file_id": "anonymous",
+        "source_name": "VIT taper bearing", "source_url": "https://zenodo.org/records/22109737",
+        "source_md5": "official-md5", "source_file_id": "anonymous",
         "values_sha256": "hash", "sample_rate_hz": 12800, "channel": "x",
         "window_index": 0, "rpm": 1100, "detection": {"rms": 0.2},
     })
@@ -83,7 +89,8 @@ def test_latest_failed_run_cannot_be_hidden_by_older_success(tmp_path, monkeypat
 
 
 def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
-    source = {"source_name": "VIT taper bearing", "source_file_id": "anonymous",
+    source = {"source_name": "VIT taper bearing", "source_url": "https://zenodo.org/records/22109737",
+              "source_md5": "official-md5", "source_file_id": "anonymous",
               "values_sha256": "hash", "sample_rate_hz": 12800,
               "channel": "x", "window_index": 0, "rpm": 1100}
     detection = {"rms": 0.6, "is_anomaly": True}

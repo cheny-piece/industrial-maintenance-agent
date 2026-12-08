@@ -49,7 +49,7 @@ def evaluate(records: dict) -> dict:
         )
         source = result.get("source") or {}
         provenance_valid = all(source.get(key) == view[key] for key in (
-            "source_name", "source_file_id", "values_sha256", "sample_rate_hz",
+            "source_name", "source_url", "source_md5", "source_file_id", "values_sha256", "sample_rate_hz",
             "channel", "window_index", "rpm",
         ))
         saved_detection = result.get("detection") or {}

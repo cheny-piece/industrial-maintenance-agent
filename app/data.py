@@ -12,7 +12,7 @@ import numpy as np
 from scipy.io import loadmat
 from openpyxl import load_workbook
 
-from app.source_manifest import verify_taper_file
+from app.source_manifest import TAPER_MD5, TAPER_SOURCE_URL, verify_taper_file
 
 
 RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw"
@@ -204,6 +204,11 @@ def sample_view(spec: SampleSpec | TaperSpec, include_plot: bool = False) -> dic
         "load_hp": None if is_taper else 0,
         "rpm": 1100 if is_taper else None,
         "source_name": "VIT taper bearing" if is_taper else "CWRU bearing",
+        "source_url": TAPER_SOURCE_URL if is_taper else (
+            "https://engineering.case.edu/bearingdatacenter/normal-baseline-data" if spec.source_file_id == 97
+            else "https://engineering.case.edu/bearingdatacenter/12k-drive-end-bearing-fault-data"
+        ),
+        "source_md5": TAPER_MD5[spec.source_file_id] if is_taper else None,
         "channel": "x" if is_taper else "DE",
         "window_index": spec.window_index,
         "values_sha256": sha256(get_window(spec).tobytes()).hexdigest(),

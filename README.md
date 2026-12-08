@@ -65,6 +65,8 @@ python -m scripts.build_index
 
 ## VIT 原始波形对照
 
+每份新分析记录包含 Zenodo 来源链接、官方原文件 MD5、匿名文件 ID 与 1 秒窗口 SHA-256；评估会从本地校验过的原文件重算并核对这些字段。原文件名含试验故障标签，因此不送入 Agent 提示词。
+
 分组审计除逐窗口越线数外，还给出逐录制文件结果：任一完整 1 秒窗口越线即记该录制报警；1100 rpm 的健康第一试次仅用于定阈值，不计入留出录制。文件数很少，这些结果只作描述性检查，不构成现场准确率估计。
 
 [Vellore Institute of Technology 锥滚子轴承数据](https://zenodo.org/records/22109737)采用 CC BY 4.0，作者 T. Narendiranath Babu，DOI：10.5281/zenodo.22109737。运行 `python -m scripts.validate_taper_data --download` 获取同为 1100 rpm 的健康与滚动体故障各两个试次，共四份原始 XLSX，并核对官方 MD5、时间列、三轴振动列及单位；也可以手动从官方页面下载到 `data/raw/vit-taper/` 再运行不带 `--download` 的命令。审计输出在 `logs/taper_data_validation.json`，原始文件不提交 Git。

@@ -24,7 +24,10 @@ def test_taper_held_out_sample_uses_own_baseline_and_centered_rms(monkeypatch):
     assert not normal["is_anomaly"]
     assert anomaly["is_anomaly"]
     assert anomaly["rms_ratio"] > 2.5
-    assert data.sample_view(data.get_spec("case-e"))["source_file_id"] != "F1_trail2_1100_rpm.xlsx"
+    view = data.sample_view(data.get_spec("case-e"))
+    assert view["source_file_id"] != "F1_trail2_1100_rpm.xlsx"
+    assert view["source_md5"] == source_manifest.TAPER_MD5["F1_trail2_1100_rpm.xlsx"]
+    assert view["source_url"] == source_manifest.TAPER_SOURCE_URL
 
 
 def test_taper_window_reads_only_requested_offset(tmp_path, monkeypatch):

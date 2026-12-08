@@ -58,7 +58,8 @@ def test_retryable_model_error_retries_once(monkeypatch):
 
 def test_failed_analysis_persists_only_safe_detail(monkeypatch):
     monkeypatch.setattr(workflow, "sample_view", lambda spec: {
-        "source_name": "VIT taper bearing", "source_file_id": "anonymous",
+        "source_name": "VIT taper bearing", "source_url": "https://zenodo.org/records/22109737",
+        "source_md5": "official-md5", "source_file_id": "anonymous",
         "values_sha256": "hash", "sample_rate_hz": 12800,
         "channel": "x", "window_index": 0, "rpm": 1100,
     })

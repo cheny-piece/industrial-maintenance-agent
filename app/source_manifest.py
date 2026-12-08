@@ -4,6 +4,8 @@ from hashlib import md5
 from pathlib import Path
 
 
+TAPER_SOURCE_URL = "https://zenodo.org/records/22109737"
+
 TAPER_MD5 = {
     "H_Trail_1_at_1100_rpm.xlsx": "6816bb6d20bab929440356591c1fab33",
     "H_Trail_2_at_1100_rpm.xlsx": "ddb67cba46145a61ed61c31c5c60c997",
