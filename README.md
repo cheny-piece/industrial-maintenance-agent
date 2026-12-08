@@ -8,10 +8,11 @@
 
 ## 快速运行
 
-需要 Python 3.10 或更新版本；CI 使用 Python 3.12。以 WSL 为例：
+需要 Python 3.10 或更新版本；CI 使用 Python 3.12。完整实现目前位于 `develop`，默认 `main` 仍是早期开发文档。以 WSL 为例，从公开仓库检出后运行：
 
 ```bash
-cd /mnt/e/workspace/industrial-maintenance-agent
+git clone --branch develop --single-branch https://github.com/cheny-piece/industrial-maintenance-agent.git
+cd industrial-maintenance-agent
 python3 --version
 sudo apt update && sudo apt install -y python3-venv
 python3 -m venv .venv
