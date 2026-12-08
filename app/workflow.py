@@ -75,7 +75,9 @@ def detect(state: AgentState) -> dict:
 
 def route_after_detect(state: AgentState) -> str:
     spec = get_spec(state["sample_id"])
-    if not state["detection"]["is_anomaly"] and state["question"] == spec.default_question:
+    if state["question"] != spec.default_question:
+        return "insufficient"
+    if not state["detection"]["is_anomaly"]:
         return "normal"
     return "retrieve"
 
@@ -99,7 +101,12 @@ def route_after_retrieve(state: AgentState) -> str:
 
 
 def insufficient(state: AgentState) -> dict:
-    return {"report": _insufficient("现有振动指标与手册不能确定具体根因或剩余寿命；需要进一步检测。", state["detection"]), "token_usage": {"input_tokens": 0, "output_tokens": 0}}
+    spec = get_spec(state["sample_id"])
+    reason = ("当前仅验证预置的振动排查问题；自定义问题尚无适用的检索与引用评估，不能生成排查结论。"
+              if state["question"] != spec.default_question else
+              "现有振动指标与手册不能确定具体根因或剩余寿命；需要进一步检测。")
+    return {"report": _insufficient(reason, state["detection"]), "evidence": [],
+            "token_usage": {"input_tokens": 0, "output_tokens": 0}}
 
 
 def _request_report(state: AgentState) -> tuple[dict, dict, str]:
@@ -185,7 +192,7 @@ builder.add_node("insufficient", insufficient)
 builder.add_node("generate", generate)
 builder.add_node("verify", verify)
 builder.add_edge(START, "detect")
-builder.add_conditional_edges("detect", route_after_detect, {"normal": "normal", "retrieve": "retrieve"})
+builder.add_conditional_edges("detect", route_after_detect, {"normal": "normal", "retrieve": "retrieve", "insufficient": "insufficient"})
 builder.add_edge("normal", END)
 builder.add_conditional_edges("retrieve", route_after_retrieve, {"insufficient": "insufficient", "generate": "generate"})
 builder.add_edge("insufficient", END)

@@ -44,7 +44,7 @@ uvicorn app.main:app --reload
 python -m scripts.build_index
 ```
 
-首次运行会下载本地 embedding 模型到 `models/`。索引位于 `indexes/`，两者均不提交 Git。启动 API 后访问 `/api/evidence/vibration`，可以查看带 PDF 页码和片段 ID 的检索结果。当前检索针对固定的振动排查任务；自由提问的跨语言检索尚未评估。
+首次运行会下载本地 embedding 模型到 `models/`。索引位于 `indexes/`，两者均不提交 Git。启动 API 后访问 `/api/evidence/vibration`，可以查看带 PDF 页码和片段 ID 的检索结果。当前仅对样例预置问题运行固定振动检索；修改问题会返回证据不足，不调用模型。自由提问的跨语言检索尚未评估。
 
 ## 启动完整演示
 

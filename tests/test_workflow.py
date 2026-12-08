@@ -51,6 +51,29 @@ def test_verify_rejects_fabricated_citation():
     assert result["report"]["recommended_checks"] == []
 
 
+def test_custom_question_stops_before_retrieval_and_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "analyses.db")
+    data.load_signal.cache_clear()
+    data.baseline.cache_clear()
+    savemat(tmp_path / "97.mat", {"X097_DE_time": np.ones(data.WINDOW_SIZE * 11) * 0.1})
+    savemat(tmp_path / "105.mat", {"X105_DE_time": np.ones(data.WINDOW_SIZE * 2) * 0.4})
+    def unexpected():
+        raise AssertionError("custom question must not retrieve")
+    monkeypatch.setattr(workflow, "search_vibration", unexpected)
+    monkeypatch.setattr(workflow, "_request_report", lambda state: (_ for _ in ()).throw(AssertionError("must not call model")))
+    try:
+        result = workflow.run_analysis("case-b", "轴承寿命还有多久？")
+        assert result["run_status"] == "completed"
+        assert result["report"]["status"] == "insufficient_evidence"
+        assert "自定义问题" in result["report"]["limitations"][0]
+        assert result["evidence"] == []
+        assert result["model_id"] is None
+    finally:
+        data.load_signal.cache_clear()
+        data.baseline.cache_clear()
+
+
 def test_verify_rejects_anomaly_when_measured_rms_is_normal():
     state = {"detection": {"is_anomaly": False, "rms": 0.2},
              "evidence": [{"chunk_id": "p12-c1"}],
