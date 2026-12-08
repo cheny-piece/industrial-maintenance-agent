@@ -54,9 +54,9 @@ SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration lev
 | `Analysis` | `analysis_id`, `sample_id`, `question`, `run_status`, `detection`, `evidence[]`, `report`, `error_code`, `created_at`, `model_id`, `latency_ms`, `token_usage` | 一次完整分析及失败状态 |
 | `Review` | `analysis_id`, `decision`, `note`, `reviewed_at` | 一次确认或驳回；每次分析最多一条 |
 
-LangGraph 状态只保存样例 ID、问题、检测、证据、报告及错误，不放完整波形。节点顺序：`detect` 读取样例并计算指标；正常且使用默认问题时，直接生成规则化 `normal` 报告并保存，不调用检索和 DeepSeek；其他情况进入 `retrieve` 查手册、`generate` 调 DeepSeek（失败最多重试一次）、`verify` 校验引用与措辞、`persist` 写 SQLite。检索无相关证据时跳过模型并生成 `insufficient_evidence` 报告。人工确认由独立接口处理，不放进图中断态。
+LangGraph 状态只保存样例 ID、问题、检测、证据和报告，不放完整波形。节点顺序：`detect` 读取样例并计算指标；正常且使用默认问题时，直接生成规则化 `normal` 报告，不调用检索和 DeepSeek；其他情况进入 `retrieve` 查手册、`generate` 调 DeepSeek（可恢复错误最多重试一次）、`verify` 校验结构、引用 ID、RMS 状态和已知不当因果表述。图执行结束后由 `run_analysis` 保存 SQLite；没有独立 `persist` 节点。检索无相关证据时跳过模型并生成 `insufficient_evidence` 报告。人工确认由独立接口处理，不放进图中断态。
 
-SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引用快照、`reviews` 以 `analysis_id` 为唯一键保存人工决定。波形与索引留在可重建的本地文件中。
+SQLite 用 `analyses.payload` 保存完整结果及引用片段快照，`reviews` 以 `analysis_id` 为唯一键保存人工决定；当前没有独立的 `analysis_evidence` 表。波形与索引留在可重建的本地文件中。
 
 ## 6. API 与页面
 
@@ -94,6 +94,10 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 证据不足同样返回 201：`report.status="insufficient_evidence"`、`possible_causes=[]`、`recommended_checks=[]`、`limitations` 写明缺少什么；`evidence` 可为空。正常规则路径返回 `evidence=[]`、`model_id=null`、token 数均为 0。系统失败示例：HTTP 502，`{"error":{"code":"llm_failed","message":"分析服务暂时不可用"},"analysis_id":"5a1c3d77-9dd4-4c46-971a-30b578354831"}`；查询该 ID 得到 `run_status="failed"`、`report=null`。存储失败时 `analysis_id=null`。
 
 ## 7. 验收与实施顺序
+
+### 独立工程师复核
+
+运行 `python -m scripts.evaluate_taper_cases`，打开 `logs/taper_case_evaluation.json`。对 `case-d`、`case-e` 逐项核对来源链接、官方 MD5、窗口哈希和 RMS；再按 `claims_for_human_review` 的每个引用 ID 阅读 `evidence_for_human_review`，尤其核对 SKF PDF 第 12 页 Table 1c 与第 9 页监测说明。分别判断每条原因是否只作为待排查方向、检查动作是否由所引片段支持、是否把表格层级误写成因果链，以及是否越界断言根因或剩余寿命。通过页面对每份最新报告确认或驳回并写明具体依据；开发者自查不计作独立审阅。当前系统不验证审阅者身份，因此独立审阅完成状态仍需外部证据确认。
 
 固定案例评估均读取每个案例最新一次分析；若最新运行失败，输出 `run_status`、`error_code` 和可用的脱敏 `error_detail`，并判定该案例未通过，不用较早的成功报告替代。
 

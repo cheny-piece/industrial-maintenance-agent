@@ -71,3 +71,14 @@ def test_verify_adds_fixed_diagnostic_boundary_to_valid_anomaly():
     report = workflow.verify(state)["report"]
     assert report["status"] == "anomaly"
     assert workflow.DIAGNOSTIC_LIMITATION in report["limitations"]
+
+
+def test_verify_rejects_observed_unsupported_causal_direction():
+    state = {"detection": {"is_anomaly": True, "rms": 0.4},
+             "evidence": [{"chunk_id": "p12-c1"}],
+             "report": {"status": "anomaly", "observations": [],
+                        "possible_causes": [{"text": "金属间接触导致滚动体滑动", "evidence_ids": ["p12-c1"]}],
+                        "recommended_checks": [], "limitations": []}}
+    report = workflow.verify(state)["report"]
+    assert report["status"] == "insufficient_evidence"
+    assert report["possible_causes"] == []
