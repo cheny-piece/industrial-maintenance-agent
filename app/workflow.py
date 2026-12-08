@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger(__name__)
 DIAGNOSTIC_LIMITATION = "仅凭本实验窗口的振动 RMS 和手册片段，不能确定故障根因、故障部位或剩余寿命；建议仅供人工排查。"
 CAUSAL_BOUNDARY = "手册表格的标题和子项只表示排查分类；不要将相邻条目改写成手册未明示的因果链。尤其不要说金属间接触导致滚动体滑动；应写为检查滚动体滑动及金属间接触迹象。"
+CITATION_SCOPE_BOUNDARY = "每条可能原因和检查建议的全部具体动作与附加条件，都必须由该条引用的手册片段直接支持。载荷、转速等尚缺的信息若只用于解释分析限制，应放在 limitations，不得附在仅引用 Table 1c 的操作建议后。"
 
 
 class AgentState(TypedDict, total=False):
@@ -117,7 +118,7 @@ def _request_report(state: AgentState) -> tuple[dict, dict, str]:
         {"role": "system", "content": "你是轴承维护辅助分析员。仅依据提供的数据和手册片段，用中文输出 JSON 对象。不要断言确定根因，不要编造引用。格式：status='anomaly'或'insufficient_evidence'；observations 为字符串列表；possible_causes 和 recommended_checks 为对象列表，每项含 text 与 evidence_ids（从给定 chunk_id 选择）；limitations 为字符串列表。可能原因最多 3 项，检查建议最多 3 项，优先给可操作的检查。必须区分手册中不同症状的表格：只能把明确属于 Excessive vibration levels / Table 1c 的条目列为振动可能原因，不得把 Excessive temperature / Table 1a 或 Excessive noise / Table 1b 的条目混入。每项都必须有引用；证据不能支持时返回 insufficient_evidence 和空列表。"},
         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
     ]
-    messages[0]["content"] += CAUSAL_BOUNDARY
+    messages[0]["content"] += CAUSAL_BOUNDARY + CITATION_SCOPE_BOUNDARY
     with httpx.Client(timeout=45) as client:
         response = client.post(
             f"{base_url}/chat/completions",
