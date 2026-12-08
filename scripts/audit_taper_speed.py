@@ -32,6 +32,22 @@ def window_rms(filename: str) -> list[float]:
     return np.sqrt(np.mean(centered ** 2, axis=1)).tolist()
 
 
+def recording_result(label: str, md5: str, levels: list[float], limit: float) -> dict:
+    expected_condition = "healthy" if label.startswith("healthy") else "seeded_roller_fault"
+    above = sum(value > limit for value in levels)
+    alert = above > 0
+    return {
+        "recording": label,
+        "source_md5": md5,
+        "expected_condition": expected_condition,
+        "window_count": len(levels),
+        "centered_x_rms_g": levels,
+        "above_1100_threshold": above,
+        "recording_alert": alert,
+        "recording_match": alert == (expected_condition == "seeded_roller_fault"),
+    }
+
+
 def audit() -> dict:
     validated = [validate_one(label, *spec) for label, spec in {**FILES, **CROSS_SPEED_FILES}.items()]
     duplicate_confirmed = verify_duplicate_trial()
@@ -41,28 +57,15 @@ def audit() -> dict:
     recordings_1100 = []
     for label, (filename, md5) in FILES.items():
         levels = window_rms(filename)
-        recordings_1100.append({
-            "recording": label,
-            "source_md5": md5,
-            "role": "threshold_training" if label == "healthy_trial_1" else "held_out_recording",
-            "expected_condition": "healthy" if label.startswith("healthy") else "seeded_roller_fault",
-            "window_count": len(levels),
-            "centered_x_rms_g": levels,
-            "above_1100_threshold": sum(value > limit_1100 for value in levels),
-        })
+        item = recording_result(label, md5, levels, limit_1100)
+        item["role"] = "threshold_training" if label == "healthy_trial_1" else "held_out_recording"
+        recordings_1100.append(item)
     recordings = []
     for label, (filename, md5) in CROSS_SPEED_FILES.items():
         if label == "healthy_1300_trial_2":
             continue
         levels = window_rms(filename)
-        recordings.append({
-            "recording": label,
-            "source_md5": md5,
-            "expected_condition": "healthy" if label.startswith("healthy") else "seeded_roller_fault",
-            "window_count": len(levels),
-            "centered_x_rms_g": levels,
-            "above_1100_threshold": sum(value > limit_1100 for value in levels),
-        })
+        recordings.append(recording_result(label, md5, levels, limit_1100))
     healthy_holdout = next(item for item in recordings if item["recording"] == "healthy_1300_trial_1")
     fault_holdouts = [item for item in recordings if item["expected_condition"] == "seeded_roller_fault"]
     observed_failure = (healthy_holdout["above_1100_threshold"] > 0 or
@@ -70,7 +73,16 @@ def audit() -> dict:
     return {
         "source": "https://zenodo.org/records/22109737",
         "sampling_unit": "one complete one-second window; windows within one recording are correlated",
+        "recording_rule": "one or more complete windows above the threshold triggers a recording alert",
         "1100_threshold_g": limit_1100,
+        "held_out_1100_recordings": {
+            "count": len(recordings_1100) - 1,
+            "matches_expected_condition": sum(item["recording_match"] for item in recordings_1100 if item["role"] == "held_out_recording"),
+        },
+        "1300_recordings_with_1100_threshold": {
+            "count": len(recordings),
+            "matches_expected_condition": sum(item["recording_match"] for item in recordings),
+        },
         "healthy_1300_holdout_recording": "healthy_1300_trial_1",
         "healthy_1300_holdout_false_alarms_with_1100_threshold": healthy_holdout["above_1100_threshold"],
         "healthy_1300_holdout_windows": healthy_holdout["window_count"],
@@ -102,7 +114,9 @@ def main() -> None:
     print("1100 threshold g", round(result["1100_threshold_g"], 5))
     for item in result["recordings_1100"]:
         print(item["recording"], item["above_1100_threshold"], "/", item["window_count"], "above threshold")
+    print("1100 held-out recordings", result["held_out_1100_recordings"])
     print("1300 healthy holdout alarms", result["healthy_1300_holdout_false_alarms_with_1100_threshold"], "/", result["healthy_1300_holdout_windows"])
+    print("1300 recordings with 1100 threshold", result["1300_recordings_with_1100_threshold"])
     print("cross_speed_transfer_assessment", result["cross_speed_transfer_assessment"])
     print(OUT)
 
