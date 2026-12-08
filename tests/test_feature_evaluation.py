@@ -13,3 +13,14 @@ def test_review_note_coverage_does_not_imply_independent_review(monkeypatch):
     assert result["automatic_pass"]
     assert result["review_note_coverage"] == "1/1"
     assert result["independent_engineer_review"] == "not_yet_conducted"
+
+
+def test_feature_latest_failure_exposes_safe_error_detail(monkeypatch):
+    monkeypatch.setattr(evaluate_feature_cases, "case_catalog", lambda: [{"case_id": "one"}])
+    record = {"analysis_id": "latest", "run_status": "failed", "report": None,
+              "error_code": "llm_failed", "error_detail": "timeout"}
+    result = evaluate_feature_cases.evaluate({"one": record})
+    case = result["cases"][0]
+    assert not result["automatic_pass"]
+    assert case["reason"] == "latest_analysis_failed"
+    assert case["error_detail"] == "timeout"

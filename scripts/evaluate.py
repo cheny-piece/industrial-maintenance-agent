@@ -24,7 +24,7 @@ def latest_records():
     found = {}
     for row in rows:
         item = json.loads(row["payload"])
-        if item["sample_id"] not in found and item["run_status"] == "completed":
+        if item["sample_id"] not in found:
             found[item["sample_id"]] = item
     return found
 
@@ -34,7 +34,13 @@ def evaluate(records):
     for sample_id, expected in EXPECTED.items():
         item = records.get(sample_id)
         if item is None:
-            results.append({"sample_id": sample_id, "pass": False, "reason": "missing_completed_analysis"})
+            results.append({"sample_id": sample_id, "pass": False, "reason": "missing_analysis"})
+            continue
+        if item.get("run_status") != "completed" or not item.get("report"):
+            results.append({"sample_id": sample_id, "analysis_id": item.get("analysis_id"),
+                            "pass": False, "reason": "latest_analysis_failed",
+                            "run_status": item.get("run_status"), "error_code": item.get("error_code"),
+                            "error_detail": item.get("error_detail")})
             continue
         report = item["report"]
         evidence_ids = {x["chunk_id"] for x in item["evidence"]}

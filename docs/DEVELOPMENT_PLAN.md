@@ -93,6 +93,8 @@ SQLite 用 `analyses` 保存结果与元数据、`analysis_evidence` 保存引�
 
 ## 7. 验收与实施顺序
 
+固定案例评估均读取每个案例最新一次分析；若最新运行失败，输出 `run_status`、`error_code` 和可用的脱敏 `error_detail`，并判定该案例未通过，不用较早的成功报告替代。
+
 固定演示：正常样例不报警；异常样例展示数据与手册支持的排查建议；证据不足样例使用有效振动窗口与预置的具体根因问题，拒绝无依据归因。问题存于样例的 `default_question`，前端可编辑，但评估时使用预置文本。评估记录窗口来源和哈希、检测值、检索命中、引用语义核查、报告状态、耗时和 token 用量。三个演示样例不构成统计性能证明。
 
 实施状态：样例 API、RMS 检测、SKF 索引、LangGraph、DeepSeek 报告、SQLite 审阅和单页前端均已实现。正常、证据不足和异常三个样例已在本机跑通；异常样例实际调用过 DeepSeek。下一阶段是固定案例的引用语义评估、检索门槛选择、数据单位与再分发条件核实，以及三分钟演示脚本。`python scripts/validate_sources.py` 可复核 RMS 与 PDF 页码（依赖 `numpy scipy pypdf`）。

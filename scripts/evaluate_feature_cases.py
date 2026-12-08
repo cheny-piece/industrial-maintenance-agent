@@ -33,8 +33,14 @@ def evaluate(records: dict) -> dict:
     for source in case_catalog():
         case_id = source["case_id"]
         item = records.get(case_id)
-        if item is None or item["run_status"] != "completed":
-            cases.append({"case_id": case_id, "pass": False, "reason": "missing_completed_analysis"})
+        if item is None:
+            cases.append({"case_id": case_id, "pass": False, "reason": "missing_analysis"})
+            continue
+        if item.get("run_status") != "completed" or not item.get("report"):
+            cases.append({"case_id": case_id, "analysis_id": item.get("analysis_id"),
+                          "pass": False, "reason": "latest_analysis_failed",
+                          "run_status": item.get("run_status"), "error_code": item.get("error_code"),
+                          "error_detail": item.get("error_detail")})
             continue
         report = item["report"]
         flags = metric_quality_flags(source["metrics"])
