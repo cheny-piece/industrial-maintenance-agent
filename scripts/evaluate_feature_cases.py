@@ -6,6 +6,7 @@ from pathlib import Path
 
 from app.feature_workflow import run_feature_analysis
 from app.open_cases import case_catalog
+from app.retrieval import evidence_hash_valid
 from app.storage import connect
 from scripts.evaluate_open_data import metric_quality_flags
 
@@ -45,6 +46,7 @@ def evaluate(records: dict) -> dict:
         report = item["report"]
         flags = metric_quality_flags(source["metrics"])
         allowed = {e["chunk_id"] for e in item["evidence"]}
+        evidence_integrity_valid = all(evidence_hash_valid(e) for e in item["evidence"])
         claims = report["possible_causes"] + report["recommended_checks"]
         cited = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= allowed for x in claims)
         label_blind = "published_label" not in item and "published_state" not in item
@@ -52,9 +54,11 @@ def evaluate(records: dict) -> dict:
                             and item.get("source_md5") == source["source_md5"])
         quality_gate_pass = (not flags or (report["status"] == "insufficient_evidence" and not claims
                              and not item["evidence"] and item["model_id"] is None))
-        passed = report["status"] in ("exploratory", "insufficient_evidence") and cited and label_blind and provenance_valid and quality_gate_pass
+        passed = (report["status"] in ("exploratory", "insufficient_evidence") and cited
+                  and evidence_integrity_valid and label_blind and provenance_valid and quality_gate_pass)
         cases.append({"case_id": case_id, "analysis_id": item["analysis_id"], "status": report["status"],
-                      "citations_valid": bool(cited), "label_blind_record": label_blind, "provenance_valid": provenance_valid,
+                      "citations_valid": bool(cited), "evidence_integrity_valid": evidence_integrity_valid,
+                      "label_blind_record": label_blind, "provenance_valid": provenance_valid,
                       "data_quality_flags": flags, "quality_gate_pass": quality_gate_pass, "pass": passed,
                       "review_record": item["review"],
                       "claims_for_human_review": claims, "evidence_for_human_review": item["evidence"]})

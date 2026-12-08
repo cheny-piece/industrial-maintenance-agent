@@ -20,6 +20,13 @@ OVERLAP = 200
 INDEX_VERSION = 2
 
 
+def evidence_hash_valid(item: dict) -> bool:
+    text = item.get("text")
+    digest = item.get("text_hash")
+    return (isinstance(text, str) and isinstance(digest, str)
+            and hashlib.sha256(text.encode("utf-8")).hexdigest() == digest)
+
+
 def _vibration_column(layout: str) -> str:
     boundary = next((line.find("Symptom D") for line in layout.splitlines() if "Symptom D" in line), -1)
     if boundary < 0 or "Symptom C" not in layout:
@@ -103,6 +110,8 @@ def search(query: str, top_k: int = 4, index_dir: Path = INDEX_DIR, embedder=Non
     vectors = np.load(index_dir / "vectors.npy", allow_pickle=False)
     if len(chunks) != len(vectors) or meta["chunk_count"] != len(chunks):
         raise ValueError("检索索引不完整，请重建")
+    if not all(isinstance(item, dict) and evidence_hash_valid(item) for item in chunks):
+        raise ValueError("手册片段文本与哈希不符，请重建索引")
     model = embedder or _embedder()
     query_vector = np.asarray(next(iter(model.embed([query]))), dtype=np.float32)
     query_norm = np.linalg.norm(query_vector)

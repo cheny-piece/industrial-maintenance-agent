@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from app.data import get_spec
-from app.retrieval import search_vibration
+from app.retrieval import evidence_hash_valid, search_vibration
 from app.storage import connect
 from app.workflow import run_analysis
 
@@ -44,6 +44,7 @@ def evaluate(records):
             continue
         report = item["report"]
         evidence_ids = {x["chunk_id"] for x in item["evidence"]}
+        evidence_integrity_valid = all(evidence_hash_valid(x) for x in item["evidence"])
         claims = report["possible_causes"] + report["recommended_checks"]
         citations_valid = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= evidence_ids for x in claims)
         expected_status = report["status"] == expected
@@ -59,7 +60,8 @@ def evaluate(records):
             "latency_ms": item["latency_ms"],
             "token_usage": item["token_usage"],
             "citations_valid": bool(citations_valid),
-            "pass": expected_status and citations_valid and empty_when_uncertain,
+            "evidence_integrity_valid": evidence_integrity_valid,
+            "pass": expected_status and citations_valid and evidence_integrity_valid and empty_when_uncertain,
             "claims_for_human_review": claims,
             "evidence_for_human_review": item["evidence"],
         })

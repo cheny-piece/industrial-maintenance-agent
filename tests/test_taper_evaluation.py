@@ -1,6 +1,12 @@
+from hashlib import sha256
+
 from app import storage
 from app.workflow import DIAGNOSTIC_LIMITATION
 from scripts import evaluate_taper_cases as evaluation
+
+
+def evidence(chunk_id):
+    return {"chunk_id": chunk_id, "text": "manual", "text_hash": sha256(b"manual").hexdigest()}
 
 
 def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypatch):
@@ -29,7 +35,7 @@ def test_evaluation_rejects_missing_provenance_and_unsupported_anomaly(monkeypat
     assert result["review_note_coverage"] == "0/2"
 
     fault["report"]["recommended_checks"] = [{"text": "inspect", "evidence_ids": ["chunk-1"]}]
-    fault["evidence"] = [{"chunk_id": "chunk-1"}]
+    fault["evidence"] = [evidence("chunk-1")]
     fault["source"]["rpm"] = 1300
     result = evaluation.evaluate({"case-d": healthy, "case-e": fault})
     assert result["cases"][1]["citations_valid"]
@@ -96,7 +102,7 @@ def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
     detection = {"rms": 0.6, "is_anomaly": True}
     monkeypatch.setattr(evaluation, "sample_view", lambda spec: {**source, "detection": detection})
     record = {"analysis_id": "test", "run_status": "completed", "source": source,
-              "detection": detection, "evidence": [{"chunk_id": "p12"}],
+              "detection": detection, "evidence": [evidence("p12")],
               "report": {"status": "anomaly", "possible_causes": [],
                          "recommended_checks": [{"text": "inspect", "evidence_ids": ["p12"]}],
                          "limitations": []}}
@@ -106,3 +112,6 @@ def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
     record["report"]["limitations"].append(DIAGNOSTIC_LIMITATION)
     second = evaluation.evaluate({"case-e": record})["cases"][1]
     assert second["diagnostic_boundary_valid"] and second["pass"]
+    record["evidence"][0]["text"] = "changed"
+    third = evaluation.evaluate({"case-e": record})["cases"][1]
+    assert not third["evidence_integrity_valid"] and not third["pass"]

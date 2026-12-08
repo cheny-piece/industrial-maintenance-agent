@@ -20,8 +20,10 @@ def test_search_returns_traceable_page_and_rejects_stale_index(tmp_path, monkeyp
     index = tmp_path / "index"
     index.mkdir()
     chunks = [
-        {"chunk_id": "p12-c1", "page_number": 12, "text": "excessive vibration"},
-        {"chunk_id": "p9-c1", "page_number": 9, "text": "inspection"},
+        {"chunk_id": "p12-c1", "page_number": 12, "text": "excessive vibration",
+         "text_hash": hashlib.sha256(b"excessive vibration").hexdigest()},
+        {"chunk_id": "p9-c1", "page_number": 9, "text": "inspection",
+         "text_hash": hashlib.sha256(b"inspection").hexdigest()},
     ]
     (index / "chunks.json").write_text(json.dumps(chunks), encoding="utf-8")
     (index / "meta.json").write_text(json.dumps({
@@ -37,6 +39,13 @@ def test_search_returns_traceable_page_and_rejects_stale_index(tmp_path, monkeyp
     assert matches[0]["chunk_id"] == "p12-c1"
     assert matches[0]["page_number"] == 12
     assert matches[0]["score"] == pytest.approx(1.0)
+
+    changed = [dict(item) for item in chunks]
+    changed[0]["text"] = "changed manual text"
+    (index / "chunks.json").write_text(json.dumps(changed), encoding="utf-8")
+    with pytest.raises(ValueError, match="哈希不符"):
+        retrieval.search("vibration", index_dir=index, embedder=FakeEmbedding())
+    (index / "chunks.json").write_text(json.dumps(chunks), encoding="utf-8")
 
     pdf.write_bytes(b"changed")
     with pytest.raises(ValueError, match="重建索引"):
