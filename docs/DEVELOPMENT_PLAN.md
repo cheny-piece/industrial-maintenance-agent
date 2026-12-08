@@ -4,11 +4,11 @@
 
 做一个用于求职展示的工业设备维护 Agent 原型：用户在单页 Web 界面选择一段历史轴承振动数据，查看趋势与异常指标，获得有维护手册出处的排查建议，并确认或驳回报告。页面始终标注“历史数据回放”。系统只给可能原因和下一步检查项，不宣称确认根因。
 
-首版只做正常、异常、证据不足三个固定样例。暂不做真实设备接入、实时流、多 Agent、预测模型或工单系统。
+首版以正常、异常、证据不足三个 CWRU 固定样例建立流程；现已加入 VIT 录制文件案例和 Zenodo 指标案例。暂不做真实设备接入、实时流、多 Agent、预测模型或工单系统。
 
 ## 2. 技术结构
 
-Python + FastAPI 提供接口；LangGraph 执行有限流程；DeepSeek API 生成结构化报告；本地 embedding 模型与向量索引检索手册；SQLite 保存分析与人工确认。前端是简洁单页，不引入复杂前端框架。首版检索已选 FastEmbed 的 `BAAI/bge-small-en-v1.5` 与本地 NumPy 余弦索引，避免额外运行向量数据库。模型名、阈值和依赖版本写入配置，密钥只从环境变量读取。
+Python + FastAPI 提供接口；LangGraph 执行有限流程；DeepSeek API 生成结构化报告；本地 embedding 模型与向量索引检索手册；SQLite 保存分析与人工确认。前端是简洁单页，不引入复杂前端框架。首版检索已选 FastEmbed 的 `BAAI/bge-small-en-v1.5` 与本地 NumPy 余弦索引，避免额外运行向量数据库。模型名和密钥从环境变量读取，密钥不入库；阈值由本地基线文件按代码中的规则计算，依赖版本由项目依赖文件约束。
 
 ```text
 CWRU .mat ──离线导入/切窗──> 本地样例 ──> 页面趋势图
@@ -37,9 +37,9 @@ SKF 手册 PDF ──按页分块/embedding──> 本地向量索引
 
 每窗计算 `RMS = sqrt(mean(value²))`，与同负载正常基线 RMS 中位数比较。实测 `97.mat` 的 20 个完整窗口 RMS 为 0.07126–0.07603；`105.mat` 的 10 个完整窗口为 0.28930–0.29398。演示版用 `97.mat` 前 10 窗拟合：基线中位数 0.0731819，阈值取拟合窗口最大 RMS 的 1.1 倍，即 RMS 比值 1.11535、绝对值 0.0816234。剩余 10 个正常窗口 0 次报警，10 个故障窗口全部报警。这只是两个实验文件上的演示检查，且正常拟合与检查窗口来自同一文件，不能据此声称跨设备泛化性能。阈值版本记为 `cwru-0hp-rms-v1`。RMS 只能说明振动水平变化，不能定位故障部位。
 
-SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration levels”出现在 PDF 第 12 页。手册按页分块，片段保留 `chunk_id`、文件名、PDF 页码、原文和哈希。检索最多返回 4 段。生成报告时，每个可能原因和建议检查项引用本次检索的片段 ID。程序校验 ID 存在、建议有引用、`anomaly` 状态与 RMS 检测一致，并固定附上不能确定根因和剩余寿命的限制；自动校验无法证明模型正文措辞或引用的语义正确，仍须人工核查。无相关证据或引用不合格时输出 `insufficient_evidence`，不强行归因；索引损坏、检索服务报错是系统失败，不伪装成证据不足。
+SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration levels”出现在 PDF 第 12 页。手册按页分块，片段保留 `chunk_id`、文件名、PDF 页码、原文和哈希。当前固定振动检索从候选片段中选第 12 页症状表和第 9 页监测说明，最多返回 2 段。生成报告时，每个可能原因和建议检查项引用本次检索的片段 ID。程序校验 ID 存在、建议有引用、`anomaly` 状态与 RMS 检测一致，并固定附上不能确定根因和剩余寿命的限制；自动校验无法证明模型正文措辞或引用的语义正确，仍须人工核查。无相关证据或引用不合格时输出 `insufficient_evidence`，不强行归因；索引损坏、检索服务报错是系统失败，不伪装成证据不足。
 
-检索门槛写在版本化配置中：`baseline_version`、`threshold_ratio`、`retrieval_min_score`、`retrieval_top_k=4`。当前分数是单位向量的余弦相似度；固定英文排查问题命中 PDF 第 12 页、排名第 1，得分约 0.747。单条命中不够确定“证据充分”，`retrieval_min_score` 仍待多问题评估后设定。未加载基线或索引时返回系统错误，不调用 DeepSeek。首版固定振动检索问题；中文自由提问需要后续翻译或改用多语模型。
+当前分数是单位向量的余弦相似度；固定英文排查问题曾命中 PDF 第 12 页、排名第 1，得分约 0.747。代码尚无校准过的 `retrieval_min_score` 或可配置的 `retrieval_top_k`：固定流程按页和片段内容筛选，不能把返回片段当作检索充分性的证明。阈值规则由 `method_version` 标识，RMS 比值由基线实时计算；多问题检索评估及分数门槛是待办。未加载基线或索引时返回系统错误，不调用 DeepSeek。首版固定振动检索问题；中文自由提问需要后续翻译或改用多语模型。
 
 ## 5. 数据模型与流转
 
@@ -52,7 +52,7 @@ SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration lev
 | `Detection` | `rms`, `baseline_rms`, `rms_ratio`, `threshold_ratio`, `is_anomaly`, `method_version` | 确定性异常判断 |
 | `Evidence` | `chunk_id`, `title`, `page_number`, `text`, `text_hash`, `score` | 可核对的手册证据 |
 | `Report` | `status`, `observations[]`, `possible_causes[{text,evidence_ids}]`, `recommended_checks[{text,evidence_ids}]`, `limitations[]` | `status` 为 `normal`、`anomaly` 或 `insufficient_evidence` |
-| `Analysis` | `analysis_id`, `sample_id`, `question`, `run_status`, `detection`, `evidence[]`, `report`, `error_code`, `created_at`, `model_id`, `latency_ms`, `token_usage` | 一次完整分析及失败状态 |
+| `Analysis` | `analysis_id`, `sample_id`, `question`, `run_status`, `detection`, `evidence[]`, `report`, `error_code`, `error_detail`, `created_at`, `model_id`, `latency_ms`, `token_usage` | 一次完整分析及失败状态；开放案例另含来源信息 |
 | `Review` | `analysis_id`, `decision`, `note`, `reviewed_at` | 一次确认或驳回；每次分析最多一条 |
 
 LangGraph 状态只保存样例 ID、问题、检测、证据和报告，不放完整波形。节点顺序：`detect` 读取样例并计算指标；正常且使用默认问题时，直接生成规则化 `normal` 报告，不调用检索和 DeepSeek；其他情况进入 `retrieve` 查手册、`generate` 调 DeepSeek（可恢复错误最多重试一次）、`verify` 校验结构、引用 ID、RMS 状态和已知不当因果表述。图执行结束后由 `run_analysis` 保存 SQLite；没有独立 `persist` 节点。检索无相关证据时跳过模型并生成 `insufficient_evidence` 报告。人工确认由独立接口处理，不放进图中断态。
@@ -105,7 +105,7 @@ SQLite 用 `analyses.payload` 保存完整结果及引用片段快照，`reviews
 
 固定演示：正常样例不报警；异常样例展示数据与手册支持的排查建议；证据不足样例使用有效振动窗口与预置的具体根因问题，拒绝无依据归因。问题存于样例的 `default_question`，前端可编辑，但评估时使用预置文本。评估记录窗口来源和哈希、检测值、检索命中、引用语义核查、报告状态、耗时和 token 用量。三个演示样例不构成统计性能证明。
 
-实施状态：样例 API、RMS 检测、SKF 索引、LangGraph、DeepSeek 报告、SQLite 审阅和单页前端均已实现。正常、证据不足和异常三个样例已在本机跑通；异常样例实际调用过 DeepSeek。下一阶段是固定案例的引用语义评估、检索门槛选择、数据单位与再分发条件核实，以及三分钟演示脚本。`python scripts/validate_sources.py` 可复核 RMS 与 PDF 页码（依赖 `numpy scipy pypdf`）。
+实施状态：样例 API、RMS 检测、SKF 索引、LangGraph、DeepSeek 报告、SQLite 审阅和单页前端均已实现。CWRU、VIT 和 Zenodo 指标案例已有自动评估；VIT 另有按录制文件分组的审计和供独立工程师使用的复核包。自动结构检查不能替代引用语义复核，VIT 独立复核覆盖仍为 0/2。下一阶段是独立语义复核、检索门槛选择、CWRU 单位及再分发条件核实，以及三分钟演示脚本。`python scripts/validate_sources.py` 可复核 CWRU RMS 与 PDF 页码（依赖 `numpy scipy pypdf`）。
 
 固定案例评估（2026-11-28）：`python -m scripts.evaluate` 对三个已保存案例的状态、引用 ID 和检索页码检查均通过。人工复核最新异常报告 `795ed374-658f-4a84-9658-48bcddc62ec5`：三条可能原因和三条检查建议均指向 SKF PDF 第 12 页的振动过高表；该页的“配合过松、污染、表面损伤”等条目支持其作为待排查方向。检查动作是基于表中原因作出的建议，并非故障已被确诊。先前的报告曾把相邻症状表混入振动原因，现通过按版面分离第 12 页左右两栏、只检索振动表及监测说明予以修正。自动检查仍不能证明语义正确，后续模型或手册版本变化后须重新人工核查。
 
