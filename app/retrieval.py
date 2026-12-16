@@ -25,6 +25,49 @@ INDEX_VERSION = 2
 DEFAULT_TOP_K = 4
 MIN_SCORE = 0.65
 
+PROHIBITED_QUERY_TERMS = (
+    "剩余寿命",
+    "寿命",
+    "确定故障根因",
+    "确定根因",
+    "remaining useful life",
+    "exact root cause",
+)
+
+CHINESE_DOMAIN_MAP = (
+    (("振动", "振幅", "震动", "rms"), "Symptom C excessive vibration levels possible causes and solutions"),
+    (("温度", "发热", "过热", "温升"), "Bearing excessive temperature causes and troubleshooting"),
+    (("噪声", "噪音", "异响", "声音"), "Symptom B excessive noise monitoring vibration"),
+    (("润滑", "缺油", "油脂"), "lubrication bearing troubleshooting excessive vibration"),
+    (("松动", "配合", "安装", "间隙"), "loose bearing fit mounting troubleshooting"),
+    (("对中", "不平衡", "偏心"), "misalignment unbalance excessive vibration"),
+)
+
+
+def is_prohibited_query(query: str) -> bool:
+    lowered = query.lower()
+    return any(term in lowered for term in PROHIBITED_QUERY_TERMS)
+
+
+def normalize_query(query: str) -> str:
+    """Map supported Chinese bearing-maintenance queries to controlled English terms."""
+    cleaned = query.strip()
+    if is_prohibited_query(cleaned):
+        return ""
+    if not re.search(r"[\u4e00-\u9fff]", cleaned):
+        return cleaned
+    mapped = [eng for keys, eng in CHINESE_DOMAIN_MAP if any(k in cleaned.lower() for k in keys)]
+    return " ".join(dict.fromkeys(mapped))
+
+
+def search_for_question(query: str, top_k: int = DEFAULT_TOP_K, min_score: float = MIN_SCORE,
+                        index_dir: Path = INDEX_DIR, embedder=None) -> list[dict]:
+    """Retrieve manual chunks for a controlled English or supported Chinese query."""
+    normalized = normalize_query(query)
+    if not normalized:
+        return []
+    return search(normalized, top_k=top_k, min_score=min_score, index_dir=index_dir, embedder=embedder)
+
 
 def evidence_hash_valid(item: dict) -> bool:
     text = item.get("text")

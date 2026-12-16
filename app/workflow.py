@@ -14,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 
 from app.data import SAMPLE_RATE_HZ, TAPER_RATE_HZ, TaperSpec, detection, get_spec, get_window, sample_view, spectral_summary
 from app.llm_errors import chained_failure_detail, retryable
-from app.retrieval import search_vibration
+from app.retrieval import is_prohibited_query, search_for_question, search_vibration
 from app.storage import save_analysis
 
 
@@ -78,10 +78,10 @@ def detect(state: AgentState) -> dict:
 
 def route_after_detect(state: AgentState) -> str:
     spec = get_spec(state["sample_id"])
-    if state["question"] != spec.default_question:
+    if is_prohibited_query(state["question"]):
         return "insufficient"
     if not state["detection"]["is_anomaly"]:
-        return "normal"
+        return "normal" if state["question"] == spec.default_question else "insufficient"
     return "retrieve"
 
 
@@ -90,7 +90,10 @@ def normal(state: AgentState) -> dict:
 
 
 def retrieve(state: AgentState) -> dict:
-    return {"evidence": search_vibration()}
+    spec = get_spec(state["sample_id"])
+    if state["question"] == spec.default_question:
+        return {"evidence": search_vibration()}
+    return {"evidence": search_for_question(state["question"])}
 
 
 def route_after_retrieve(state: AgentState) -> str:
@@ -105,9 +108,12 @@ def route_after_retrieve(state: AgentState) -> str:
 
 def insufficient(state: AgentState) -> dict:
     spec = get_spec(state["sample_id"])
-    reason = ("当前仅验证预置的振动排查问题；自定义问题尚无适用的检索与引用评估，不能生成排查结论。"
-              if state["question"] != spec.default_question else
-              "现有振动指标与手册不能确定具体根因或剩余寿命；需要进一步检测。")
+    if is_prohibited_query(state["question"]):
+        reason = "自定义问题超出能力边界（现有振动指标与手册不能评估剩余寿命或确定故障根因）。"
+    elif state["question"] != spec.default_question:
+        reason = "自定义问题未检索到满足门槛的手册证据，或当前样例未检出振动异常，不能生成排查结论。"
+    else:
+        reason = "现有振动指标与手册不能确定具体根因或剩余寿命；需要进一步检测。"
     return {"report": _insufficient(reason, state["detection"]), "evidence": [],
             "token_usage": {"input_tokens": 0, "output_tokens": 0}}
 

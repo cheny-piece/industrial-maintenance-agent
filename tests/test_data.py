@@ -26,3 +26,14 @@ def test_spectral_summary_identifies_dominant_frequency_and_high_freq_ratio():
     assert summary["high_freq_energy_ratio"] > 0.75
     assert summary["top_peaks"][0]["relative_amplitude"] == pytest.approx(1.0)
     assert any(abs(p["freq_hz"] - 120.0) <= 1.0 for p in summary["top_peaks"])
+
+
+def test_envelope_and_kurtosis_detect_modulated_impacts():
+    t = np.arange(SAMPLE_RATE_HZ) / SAMPLE_RATE_HZ
+    # Periodic 50 Hz impulse-like modulation of a 2500 Hz resonance carrier.
+    impulses = np.exp(-((np.mod(t, 1.0 / 50.0) - 0.002) ** 2) / (2 * 0.0005 ** 2))
+    signal = impulses * np.sin(2 * np.pi * 2500.0 * t)
+    summary = spectral_summary(signal, SAMPLE_RATE_HZ)
+    assert summary["kurtosis"] > 3.0
+    assert summary["crest_factor"] > 3.0
+    assert summary["envelope_dominant_freq_hz"] == pytest.approx(50.0, abs=1.0)

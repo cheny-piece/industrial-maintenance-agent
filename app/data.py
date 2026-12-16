@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import loadmat
+from scipy.signal import hilbert
 from openpyxl import load_workbook
 
 from app.source_manifest import TAPER_MD5, TAPER_SOURCE_URL, verify_taper_file
@@ -150,33 +151,59 @@ def centered_rms(values: np.ndarray) -> float:
     return rms(values - np.mean(values))
 
 
-def spectral_summary(values: np.ndarray, sample_rate_hz: int, top_n: int = 3) -> dict:
-    """Compute deterministic FFT peak frequencies and high-frequency energy ratio."""
-    if values.size < 2 or sample_rate_hz <= 0 or not np.isfinite(values).all():
-        raise ValueError("振动窗口无效，无法计算频谱")
-    centered = values.astype(np.float64) - np.mean(values, dtype=np.float64)
-    window = np.hanning(centered.size)
-    mag = np.abs(np.fft.rfft(centered * window))
-    freqs = np.fft.rfftfreq(centered.size, d=1.0 / sample_rate_hz)
-    # Exclude DC bin (index 0).
-    mag = mag[1:]
-    freqs = freqs[1:]
-    energy = mag ** 2
-    total_energy = float(np.sum(energy))
-    if total_energy == 0.0:
-        return {"dominant_freq_hz": 0.0, "high_freq_energy_ratio": 0.0, "top_peaks": []}
+def _top_spectrum_peaks(mag: np.ndarray, freqs: np.ndarray, top_n: int) -> list[dict]:
     max_mag = float(np.max(mag))
+    if max_mag == 0.0:
+        return []
     local_max = np.where((mag[1:-1] >= mag[:-2]) & (mag[1:-1] > mag[2:]))[0] + 1
     candidates = local_max if local_max.size > 0 else np.array([int(np.argmax(mag))])
     top_indices = candidates[np.argsort(mag[candidates])[::-1][:top_n]]
+    return [
+        {"freq_hz": round(float(freqs[i]), 2), "relative_amplitude": round(float(mag[i] / max_mag), 4)}
+        for i in top_indices
+    ]
+
+
+def spectral_summary(values: np.ndarray, sample_rate_hz: int, top_n: int = 3) -> dict:
+    """Compute deterministic FFT, Hilbert envelope spectrum, kurtosis, and crest factor."""
+    if values.size < 2 or sample_rate_hz <= 0 or not np.isfinite(values).all():
+        raise ValueError("振动窗口无效，无法计算频谱")
+    centered = values.astype(np.float64) - np.mean(values, dtype=np.float64)
+    centered_rms_val = float(np.sqrt(np.mean(centered ** 2)))
+    kurtosis_val = float(np.mean(centered ** 4) / (centered_rms_val ** 4)) if centered_rms_val > 0.0 else 0.0
+    crest_val = float(np.max(np.abs(centered)) / centered_rms_val) if centered_rms_val > 0.0 else 0.0
+
+    window = np.hanning(centered.size)
+    freqs = np.fft.rfftfreq(centered.size, d=1.0 / sample_rate_hz)[1:]
+    mag = np.abs(np.fft.rfft(centered * window))[1:]
+    energy = mag ** 2
+    total_energy = float(np.sum(energy))
+    if total_energy == 0.0:
+        return {
+            "dominant_freq_hz": 0.0,
+            "high_freq_energy_ratio": 0.0,
+            "kurtosis": 0.0,
+            "crest_factor": 0.0,
+            "top_peaks": [],
+            "envelope_dominant_freq_hz": 0.0,
+            "envelope_top_peaks": [],
+        }
+
+    top_peaks = _top_spectrum_peaks(mag, freqs, top_n)
     high_energy = float(np.sum(energy[freqs >= 1000.0]))
+    env = np.abs(hilbert(centered))
+    env_centered = env - np.mean(env)
+    env_mag = np.abs(np.fft.rfft(env_centered * window))[1:]
+    env_peaks = _top_spectrum_peaks(env_mag, freqs, top_n)
+
     return {
-        "dominant_freq_hz": round(float(freqs[top_indices[0]]), 2),
+        "dominant_freq_hz": top_peaks[0]["freq_hz"] if top_peaks else 0.0,
         "high_freq_energy_ratio": round(high_energy / total_energy, 4),
-        "top_peaks": [
-            {"freq_hz": round(float(freqs[i]), 2), "relative_amplitude": round(float(mag[i] / max_mag), 4)}
-            for i in top_indices
-        ],
+        "kurtosis": round(kurtosis_val, 4),
+        "crest_factor": round(crest_val, 4),
+        "top_peaks": top_peaks,
+        "envelope_dominant_freq_hz": env_peaks[0]["freq_hz"] if env_peaks else 0.0,
+        "envelope_top_peaks": env_peaks,
     }
 
 
