@@ -34,6 +34,21 @@ def test_parse_waveform_csv_and_xlsx():
     assert np.allclose(parsed_csv, signal, atol=1e-5)
 
 
+def test_parse_waveform_skips_multi_row_headers_and_time_column():
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Time", "x", "y"])
+    ws.append(["s", "g", "g"])
+    signal = np.sin(np.linspace(0, 10, 100))
+    for i, v in enumerate(signal):
+        ws.append([i / 12800, float(v), float(v * 2)])
+    buf = io.BytesIO()
+    wb.save(buf)
+    parsed = uploads.parse_waveform_bytes("F1_trail1_1100_rpm.xlsx", buf.getvalue())
+    assert parsed.size == 100
+    assert np.allclose(parsed, signal, atol=1e-5)
+
+
 def test_upload_analyze_exploratory_and_review(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "DB_PATH", tmp_path / "analyses.db")
     monkeypatch.setattr(uploads, "search_for_question", lambda q: [
