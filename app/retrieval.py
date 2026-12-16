@@ -19,6 +19,8 @@ END_PAGE = 26
 CHUNK_SIZE = 2500
 OVERLAP = 200
 INDEX_VERSION = 2
+DEFAULT_TOP_K = 4
+MIN_SCORE = 0.65
 
 
 def evidence_hash_valid(item: dict) -> bool:
@@ -108,9 +110,12 @@ def build_index(index_dir: Path = INDEX_DIR, pdf_path: Path = PDF_PATH, embedder
     return len(chunks)
 
 
-def search(query: str, top_k: int = 4, index_dir: Path = INDEX_DIR, embedder=None) -> list[dict]:
+def search(query: str, top_k: int = DEFAULT_TOP_K, min_score: float = MIN_SCORE,
+           index_dir: Path = INDEX_DIR, embedder=None) -> list[dict]:
     if not query.strip() or len(query) > 300:
         raise ValueError("查询应为 1 到 300 字")
+    if top_k < 1:
+        raise ValueError("top_k 必须大于 0")
     meta = json.loads((index_dir / "meta.json").read_text(encoding="utf-8"))
     if (meta["model_name"] != MODEL_NAME or meta["pdf_sha256"] != hashlib.sha256(PDF_PATH.read_bytes()).hexdigest()
             or meta.get("chunk_size") != CHUNK_SIZE or meta.get("index_version") != INDEX_VERSION):
@@ -130,12 +135,13 @@ def search(query: str, top_k: int = 4, index_dir: Path = INDEX_DIR, embedder=Non
     scores = vectors @ query_vector
     indices = np.argsort(scores)[::-1][:top_k]
     return [{**chunks[int(i)], "score": float(scores[i]), "source_url": PDF_SOURCE_URL,
-             "source_pdf_sha256": meta["pdf_sha256"]} for i in indices]
+             "source_pdf_sha256": meta["pdf_sha256"]}
+            for i in indices if float(scores[i]) >= min_score]
 
 
-def search_vibration() -> list[dict]:
+def search_vibration(min_score: float = MIN_SCORE) -> list[dict]:
     """Retrieve the manual evidence for the fixed MVP vibration workflow."""
-    candidates = search(VIBRATION_QUERY, top_k=100)
+    candidates = search(VIBRATION_QUERY, top_k=100, min_score=min_score)
     symptom = [item for item in candidates if item["page_number"] == 12]
     monitoring = [item for item in candidates if item["page_number"] == 9 and "Monitoring noise and vibration" in item["text"]]
     return symptom[:1] + monitoring[:1]
