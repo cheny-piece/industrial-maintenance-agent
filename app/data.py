@@ -150,6 +150,36 @@ def centered_rms(values: np.ndarray) -> float:
     return rms(values - np.mean(values))
 
 
+def spectral_summary(values: np.ndarray, sample_rate_hz: int, top_n: int = 3) -> dict:
+    """Compute deterministic FFT peak frequencies and high-frequency energy ratio."""
+    if values.size < 2 or sample_rate_hz <= 0 or not np.isfinite(values).all():
+        raise ValueError("振动窗口无效，无法计算频谱")
+    centered = values.astype(np.float64) - np.mean(values, dtype=np.float64)
+    window = np.hanning(centered.size)
+    mag = np.abs(np.fft.rfft(centered * window))
+    freqs = np.fft.rfftfreq(centered.size, d=1.0 / sample_rate_hz)
+    # Exclude DC bin (index 0).
+    mag = mag[1:]
+    freqs = freqs[1:]
+    energy = mag ** 2
+    total_energy = float(np.sum(energy))
+    if total_energy == 0.0:
+        return {"dominant_freq_hz": 0.0, "high_freq_energy_ratio": 0.0, "top_peaks": []}
+    max_mag = float(np.max(mag))
+    local_max = np.where((mag[1:-1] >= mag[:-2]) & (mag[1:-1] > mag[2:]))[0] + 1
+    candidates = local_max if local_max.size > 0 else np.array([int(np.argmax(mag))])
+    top_indices = candidates[np.argsort(mag[candidates])[::-1][:top_n]]
+    high_energy = float(np.sum(energy[freqs >= 1000.0]))
+    return {
+        "dominant_freq_hz": round(float(freqs[top_indices[0]]), 2),
+        "high_freq_energy_ratio": round(high_energy / total_energy, 4),
+        "top_peaks": [
+            {"freq_hz": round(float(freqs[i]), 2), "relative_amplitude": round(float(mag[i] / max_mag), 4)}
+            for i in top_indices
+        ],
+    }
+
+
 @lru_cache(maxsize=1)
 def baseline() -> tuple[float, float]:
     values = load_signal(97)
@@ -215,6 +245,7 @@ def sample_view(spec: SampleSpec | TaperSpec, include_plot: bool = False) -> dic
         "duration_s": 1.0,
         "default_question": spec.default_question,
         "detection": detection(spec),
+        "spectral": spectral_summary(get_window(spec), sample_rate_hz),
     }
     if include_plot:
         result["plot_points"] = plot_points(get_window(spec), sample_rate_hz)

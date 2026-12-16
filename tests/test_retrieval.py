@@ -102,3 +102,37 @@ def test_evaluate_retrieval_reports_in_scope_and_out_of_scope_pass():
     assert report["automatic_pass"]
     assert all(r["pass"] for r in report["in_scope"])
     assert all(r["pass"] for r in report["out_of_scope"])
+
+
+def test_hybrid_search_boosts_exact_keyword_match(tmp_path, monkeypatch):
+    pdf = tmp_path / "manual.pdf"
+    pdf.write_bytes(b"fixture-pdf-content")
+    monkeypatch.setattr(retrieval, "PDF_PATH", pdf)
+    index = tmp_path / "index"
+    index.mkdir()
+    chunks = [
+        {"chunk_id": "p9-c1", "page_number": 9, "text": "general monitoring overview",
+         "text_hash": hashlib.sha256(b"general monitoring overview").hexdigest()},
+        {"chunk_id": "p12-c1", "page_number": 12, "text": "Table 1c excessive vibration levels",
+         "text_hash": hashlib.sha256(b"Table 1c excessive vibration levels").hexdigest()},
+    ]
+    (index / "chunks.json").write_text(json.dumps(chunks), encoding="utf-8")
+    (index / "meta.json").write_text(json.dumps({
+        "model_name": retrieval.MODEL_NAME,
+        "pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
+        "chunk_count": 2,
+        "chunk_size": retrieval.CHUNK_SIZE,
+        "index_version": retrieval.INDEX_VERSION,
+    }), encoding="utf-8")
+    # Give p9-c1 slightly higher dense score, while p12-c1 has exact BM25 match on Table 1c.
+    np.save(index / "vectors.npy", np.array([[0.9, 0.4358899], [0.85, 0.5267827]], dtype=np.float32))
+
+    class FixedQuery:
+        def embed(self, texts):
+            for _ in texts:
+                yield np.array([1.0, 0.0], dtype=np.float32)
+
+    matches = retrieval.search("Table 1c", top_k=2, min_score=0.65, index_dir=index, embedder=FixedQuery())
+    assert matches[0]["chunk_id"] == "p12-c1"
+    assert matches[0]["bm25_score"] > 0
+    assert matches[0]["rrf_score"] > matches[1]["rrf_score"]
