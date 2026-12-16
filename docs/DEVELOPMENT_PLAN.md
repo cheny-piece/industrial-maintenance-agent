@@ -39,7 +39,7 @@ SKF 手册 PDF ──按页分块/embedding──> 本地向量索引
 
 SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration levels”出现在 PDF 第 12 页。手册按页分块，片段保留 `chunk_id`、文件名、PDF 页码、原文和哈希。当前固定振动检索从候选片段中选第 12 页症状表和第 9 页监测说明，最多返回 2 段。生成报告时，每个可能原因和建议检查项引用本次检索的片段 ID。程序校验 ID 存在、建议有引用、`anomaly` 状态与 RMS 检测一致，并固定附上不能确定根因和剩余寿命的限制；自动校验无法证明模型正文措辞或引用的语义正确，仍须人工核查。无相关证据或引用不合格时输出 `insufficient_evidence`，不强行归因；索引损坏、检索服务报错是系统失败，不伪装成证据不足。
 
-当前分数是单位向量的余弦相似度；固定英文排查问题命中 PDF 第 12 页、排名第 1，得分约 0.768。`app/retrieval.py` 现已设置经验校准的 `MIN_SCORE = 0.65` 与 `DEFAULT_TOP_K = 4`：英文同域排查问题（约 0.768–0.786）通过筛选，无关问题（约 0.502–0.517）被门槛过滤返回空列表；`scripts/evaluate_retrieval.py` 输出多问题检索评估到 `logs/retrieval_evaluation.json`。实测英文单语模型下中文问题得分偏低（0.593–0.637），因此当前仍仅允许每个样例的预置问题进入固定检索；修改问题会在检测后返回 `insufficient_evidence`，不检索或调用 DeepSeek。中文自由提问需后续翻译或改用多语模型并重新评估检索与引用。未加载基线或索引时返回系统错误，不调用 DeepSeek。
+当前检索采用 **BM25 + 单位向量余弦相似度（RRF 融合）**，并设置经验校准的 `MIN_SCORE = 0.65` 与 `DEFAULT_TOP_K = 4`。固定英文排查问题命中 PDF 第 12 页、排名第 1，得分约 0.768；英文同域问题（0.733–0.776）与经词表映射的受控中文维护提问（0.754–0.768）通过筛选，域外及越界问题（如剩余寿命、确定根因或无关话题）被门控或门槛过滤返回空列表，不调用 DeepSeek。`scripts/evaluate_retrieval.py` 输出中英文多问题检索评估到 `logs/retrieval_evaluation.json`。波形特征层除 RMS 外，还确定性计算 FFT 峰值、≥1000 Hz 高频能量占比、Hilbert 包络主频、峭度与波峰因数。未加载基线或索引时返回系统错误，不调用 DeepSeek。
 
 ## 5. 数据模型与流转
 
@@ -55,7 +55,7 @@ SKF PDF 已验证可解析，共 106 页；“Symptom C: Excessive vibration lev
 | `Analysis` | `analysis_id`, `sample_id`, `question`, `run_status`, `detection`, `evidence[]`, `report`, `error_code`, `error_detail`, `created_at`, `model_id`, `latency_ms`, `token_usage` | 一次完整分析及失败状态；开放案例另含来源信息 |
 | `Review` | `analysis_id`, `decision`, `note`, `reviewed_at` | 一次确认或驳回；每次分析最多一条 |
 
-LangGraph 状态只保存样例 ID、问题、检测、证据和报告，不放完整波形。节点顺序：`detect` 读取样例并计算指标；自定义问题直接进入 `insufficient`；正常且使用默认问题时，直接生成规则化 `normal` 报告；其他预置问题进入 `retrieve` 查手册、`generate` 调 DeepSeek（可恢复错误最多重试一次）、`verify` 校验结构、引用 ID、RMS 状态和已知不当因果表述。图执行结束后由 `run_analysis` 保存 SQLite；没有独立 `persist` 节点。检索无相关证据时跳过模型并生成 `insufficient_evidence` 报告。人工确认由独立接口处理，不放进图中断态。
+LangGraph 状态保存样例 ID、问题、检测、频谱包络摘要、证据和报告，不放完整波形。节点顺序：`detect` 读取样例并计算 RMS 与频谱/包络指标；越界提问（如剩余寿命/确定根因）或非异常样例下的自定义提问直接进入 `insufficient`；正常且使用默认问题时，直接生成规则化 `normal` 报告；其他预置或受控中文问题进入 `retrieve`（混合检索并过滤 `MIN_SCORE`）、`generate` 调 DeepSeek（可恢复错误最多重试一次）、`verify` 校验结构、引用 ID、RMS 状态和已知不当因果表述。图执行结束后由 `run_analysis` 保存 SQLite；没有独立 `persist` 节点。检索无相关证据时跳过模型并生成 `insufficient_evidence` 报告。人工确认由独立接口处理，不放进图中断态。
 
 SQLite 用 `analyses.payload` 保存完整结果及引用片段快照，`reviews` 以 `analysis_id` 为唯一键保存人工决定；当前没有独立的 `analysis_evidence` 表。波形与索引留在可重建的本地文件中。
 
@@ -67,7 +67,7 @@ SQLite 用 `analyses.payload` 保存完整结果及引用片段快照，`reviews
 | --- | --- | --- |
 | `GET /api/samples` | 无 | 样例摘要列表 |
 | `GET /api/samples/{sample_id}` | 无 | `SampleView` |
-| `POST /api/analyses` | `{ "sample_id": "...", "question": null }` | `question` 为 `null` 时使用样例的 `default_question`；也可传 1–300 字的问题，但非预置问题只返回证据不足。返回 `Analysis` 或明确错误 |
+| `POST /api/analyses` | `{ "sample_id": "...", "question": null }` | `question` 为 `null` 时使用样例的 `default_question`；也可传 1–300 字的问题（支持受控中文维护提问，越界或未命中证据返回 `insufficient_evidence`）。返回 `Analysis` 或明确错误 |
 | `GET /api/analyses/{analysis_id}` | 无 | `Analysis` 和可选 `Review` |
 | `POST /api/analyses/{analysis_id}/review` | `{ "decision": "confirmed|rejected", "note": "..." }` | `Review`；重复审阅返回 409 |
 

@@ -44,7 +44,7 @@ uvicorn app.main:app --reload
 python -m scripts.build_index
 ```
 
-首次运行会下载本地 embedding 模型到 `models/`。索引位于 `indexes/`，两者均不提交 Git。启动 API 后访问 `/api/evidence/vibration`，可以查看带 PDF 页码和片段 ID 的检索结果。当前仅对样例预置问题运行固定振动检索；修改问题会返回证据不足，不调用模型。自由提问的跨语言检索尚未评估。
+首次运行会下载本地 embedding 模型到 `models/`。索引位于 `indexes/`，两者均不提交 Git。启动 API 后访问 `/api/evidence/vibration`，可以查看带 PDF 页码、片段 ID 及来源 SHA-256 的检索结果。检索层采用 **BM25 + 向量 RRF 混合检索** 与 `MIN_SCORE = 0.65` 门槛；分析流程除预置问题外，还支持受控中文维护提问（振动、温升、噪声、润滑、配合松动、对中/不平衡），而越界或未映射问题直接返回证据不足，不调用模型。运行 `python -m scripts.evaluate_retrieval` 可复核中英文多问题检索与域外拦截结果（`logs/retrieval_evaluation.json`）。此外，波形样例还会确定性计算 FFT 主频、高频能量占比、Hilbert 包络主频、峭度与波峰因数，并在页面展示。
 
 ## 启动完整演示
 
