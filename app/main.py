@@ -15,6 +15,7 @@ from app.open_cases import case_catalog, get_case
 from app.feature_workflow import run_feature_analysis
 from app.retrieval import search_vibration
 from app.storage import read_analysis, save_review
+from app.uploads import analyze_uploaded_waveform
 from app.workflow import run_analysis
 
 
@@ -30,6 +31,16 @@ class AnalysisRequest(BaseModel):
 class ReviewRequest(BaseModel):
     decision: str
     note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class UploadAnalysisRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content_base64: str = Field(min_length=1)
+    sample_rate_hz: int = Field(default=12000, ge=100, le=200000)
+    column: Optional[str] = Field(default=None, max_length=100)
+    question: Optional[str] = Field(default=None, max_length=300)
+    baseline_filename: Optional[str] = Field(default=None, max_length=255)
+    baseline_base64: Optional[str] = Field(default=None)
 
 
 @app.get("/")
@@ -140,6 +151,29 @@ def create_analysis(request: AnalysisRequest):
     if result["run_status"] == "failed":
         status = 503 if result["error_code"] in ("data_unavailable", "index_unavailable", "missing_api_key") else 502
         message = "请在本地 .env 配置 DEEPSEEK_API_KEY" if result["error_code"] == "missing_api_key" else "分析暂时不可用"
+        raise HTTPException(status_code=status, detail={"code": result["error_code"], "message": message, "analysis_id": result["analysis_id"]})
+    return result
+
+
+@app.post("/api/uploads/analyze", status_code=201)
+def create_upload_analysis(request: UploadAnalysisRequest):
+    try:
+        result = analyze_uploaded_waveform(
+            filename=request.filename,
+            content_base64=request.content_base64,
+            sample_rate_hz=request.sample_rate_hz,
+            column=request.column,
+            question=request.question,
+            baseline_filename=request.baseline_filename,
+            baseline_base64=request.baseline_base64,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "invalid_upload", "message": str(exc)}) from exc
+    except sqlite3.Error as exc:
+        raise HTTPException(status_code=503, detail={"code": "storage_failed", "message": "分析记录保存失败"}) from exc
+    if result["run_status"] == "failed":
+        status = 503 if result["error_code"] in ("index_unavailable", "missing_api_key") else 502
+        message = "请在本地 .env 配置 DEEPSEEK_API_KEY" if result["error_code"] == "missing_api_key" else "上传分析暂时不可用"
         raise HTTPException(status_code=status, detail={"code": result["error_code"], "message": message, "analysis_id": result["analysis_id"]})
     return result
 
