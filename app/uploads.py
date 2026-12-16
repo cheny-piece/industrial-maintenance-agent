@@ -29,7 +29,7 @@ from app.workflow import (
 
 
 logger = logging.getLogger(__name__)
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 DEFAULT_UPLOAD_QUESTION = "样本振动偏高，按手册应该优先排查哪些原因和检查项？"
 
 
@@ -39,6 +39,10 @@ def _is_float(text: str) -> bool:
         return np.isfinite(val)
     except (TypeError, ValueError):
         return False
+
+
+PREFERRED_CHANNELS = ("x", "de", "vibration", "acc", "accel", "signal", "y", "z")
+TIME_COLUMNS = ("time", "t", "timestamp", "index", "sample")
 
 
 def _pick_column(headers: list[str] | None, rows: list[list[str]], column: str | None) -> int:
@@ -52,11 +56,22 @@ def _pick_column(headers: list[str] | None, rows: list[list[str]], column: str |
         if col.isdigit() and int(col) < width:
             return int(col)
         raise ValueError(f"未找到指定列：{col}")
-    for idx in range(width):
-        sample_vals = [r[idx] for r in rows[:20] if idx < len(r) and str(r[idx]).strip() != ""]
-        if sample_vals and all(_is_float(str(v).strip()) for v in sample_vals):
-            return idx
-    raise ValueError("未找到全为数值的振动列")
+    numeric_cols = [
+        idx for idx in range(width)
+        if (vals := [r[idx] for r in rows[:20] if idx < len(r) and str(r[idx]).strip() != ""])
+        and all(_is_float(str(v).strip()) for v in vals)
+    ]
+    if not numeric_cols:
+        raise ValueError("未找到全为数值的振动列")
+    if headers:
+        lowered = [h.lower() for h in headers]
+        for pref in PREFERRED_CHANNELS:
+            if pref in lowered and lowered.index(pref) in numeric_cols:
+                return lowered.index(pref)
+        for idx in numeric_cols:
+            if idx < len(lowered) and lowered[idx] not in TIME_COLUMNS:
+                return idx
+    return numeric_cols[0]
 
 
 def parse_waveform_bytes(filename: str, raw: bytes, column: str | None = None) -> np.ndarray:
@@ -93,9 +108,18 @@ def parse_waveform_bytes(filename: str, raw: bytes, column: str | None = None) -
 
     if not all_rows:
         raise ValueError("上传文件不包含数据")
-    first_numeric = any(_is_float(str(c).strip()) for c in all_rows[0] if str(c).strip())
-    headers = None if first_numeric else [str(c).strip() for c in all_rows[0]]
-    data_rows = all_rows if first_numeric else all_rows[1:]
+    start_idx = next(
+        (
+            i for i, row in enumerate(all_rows)
+            if (cells := [str(c).strip() for c in row if str(c).strip() != ""])
+            and all(_is_float(c) for c in cells)
+        ),
+        None,
+    )
+    if start_idx is None:
+        raise ValueError("未找到有效的数值数据行")
+    headers = [str(c).strip() for c in all_rows[0]] if start_idx > 0 else None
+    data_rows = all_rows[start_idx:]
     col_idx = _pick_column(headers, data_rows, column)
 
     values = []
