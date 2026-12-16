@@ -117,3 +117,27 @@ def test_upload_with_baseline_normal_and_prohibited_question(tmp_path, monkeypat
     })
     assert bad.status_code == 400
     assert bad.json()["detail"]["code"] == "invalid_upload"
+
+
+def test_upload_supports_preset_baseline_and_rejects_unknown_preset(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "analyses.db")
+    monkeypatch.setattr(uploads, "taper_baseline", lambda: (0.20, 0.22))
+    healthy = 0.1 * np.sin(np.linspace(0, 20, 400))
+    client = TestClient(app)
+    resp = client.post("/api/uploads/analyze", json={
+        "filename": "vit_demo.csv",
+        "content_base64": _csv_b64(healthy),
+        "sample_rate_hz": 12800,
+        "column": "x",
+        "baseline_preset": "vit-1100rpm",
+    })
+    assert resp.status_code == 201
+    assert resp.json()["report"]["status"] == "normal"
+    assert resp.json()["detection"]["method_version"] == "upload-vs-vit-1100rpm-v1"
+
+    bad_preset = client.post("/api/uploads/analyze", json={
+        "filename": "vit_demo.csv",
+        "content_base64": _csv_b64(healthy),
+        "baseline_preset": "nonexistent",
+    })
+    assert bad_preset.status_code == 400

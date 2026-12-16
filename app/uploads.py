@@ -15,7 +15,7 @@ import httpx
 import numpy as np
 from openpyxl import load_workbook
 
-from app.data import centered_rms, plot_points, spectral_summary
+from app.data import baseline, centered_rms, plot_points, spectral_summary, taper_baseline
 from app.llm_errors import chained_failure_detail, retryable
 from app.retrieval import is_prohibited_query, search_for_question
 from app.storage import save_analysis
@@ -189,6 +189,7 @@ def analyze_uploaded_waveform(
     question: str | None = None,
     baseline_filename: str | None = None,
     baseline_base64: str | None = None,
+    baseline_preset: str | None = None,
 ) -> dict:
     """Decode uploaded CSV/XLSX waveform, compute metrics, retrieve SKF evidence, and generate report."""
     if not (100 <= sample_rate_hz <= 200_000):
@@ -208,7 +209,21 @@ def analyze_uploaded_waveform(
     rms_ratio = None
     is_anomaly = None
     method_version = "upload-no-baseline-v1"
-    if baseline_base64 and baseline_filename:
+    if baseline_preset == "vit-1100rpm":
+        baseline_rms, limit = taper_baseline()
+        rms_ratio = rms_val / baseline_rms
+        threshold_ratio = limit / baseline_rms
+        is_anomaly = rms_val > limit
+        method_version = "upload-vs-vit-1100rpm-v1"
+    elif baseline_preset == "cwru-0hp":
+        baseline_rms, limit = baseline()
+        rms_ratio = rms_val / baseline_rms
+        threshold_ratio = limit / baseline_rms
+        is_anomaly = rms_val > limit
+        method_version = "upload-vs-cwru-0hp-v1"
+    elif baseline_preset and baseline_preset != "custom":
+        raise ValueError(f"未知的参考基线：{baseline_preset}")
+    elif baseline_base64 and baseline_filename:
         try:
             b_raw = base64.b64decode(baseline_base64, validate=True)
         except Exception as exc:

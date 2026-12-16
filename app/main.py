@@ -41,6 +41,7 @@ class UploadAnalysisRequest(BaseModel):
     question: Optional[str] = Field(default=None, max_length=300)
     baseline_filename: Optional[str] = Field(default=None, max_length=255)
     baseline_base64: Optional[str] = Field(default=None)
+    baseline_preset: Optional[str] = Field(default=None, max_length=64)
 
 
 @app.get("/")
@@ -166,6 +167,7 @@ def create_upload_analysis(request: UploadAnalysisRequest):
             question=request.question,
             baseline_filename=request.baseline_filename,
             baseline_base64=request.baseline_base64,
+            baseline_preset=request.baseline_preset,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"code": "invalid_upload", "message": str(exc)}) from exc
