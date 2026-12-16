@@ -1,4 +1,6 @@
-from app import storage
+from hashlib import sha256
+
+from app import retrieval, storage
 from app.data import get_spec
 from scripts import evaluate
 
@@ -57,3 +59,34 @@ def test_cwru_evaluation_recomputes_source_and_rms(monkeypatch):
     record["detection"]["rms"] = 0.2
     changed_rms = evaluate.evaluate({"case-a": record})["cases"][0]
     assert not changed_rms["detection_valid"] and not changed_rms["pass"]
+
+
+def test_cwru_evaluation_rejects_unverified_pdf_source(monkeypatch, tmp_path):
+    pdf = tmp_path / "manual.pdf"
+    pdf.write_bytes(b"source")
+    monkeypatch.setattr(retrieval, "PDF_PATH", pdf)
+    monkeypatch.setattr(evaluate, "search_vibration", lambda: [{"page_number": 12}])
+    source = {"source_name": "CWRU bearing", "source_url": "official",
+              "source_md5": None, "source_file_id": "105", "values_sha256": "window",
+              "sample_rate_hz": 12000, "channel": "DE", "window_index": 0, "rpm": None}
+    detection = {"rms": 0.3, "baseline_rms": 0.1, "rms_ratio": 3.0,
+                 "threshold_ratio": 1.1, "is_anomaly": True}
+    monkeypatch.setattr(evaluate, "sample_view", lambda spec: {**source, "detection": detection})
+    record = {
+        "analysis_id": "b", "run_status": "completed",
+        "question": get_spec("case-b").default_question,
+        "source": source.copy(), "detection": detection.copy(),
+        "evidence": [{
+            "chunk_id": "skf-p012-c01", "text": "manual",
+            "text_hash": sha256(b"manual").hexdigest(),
+            "source_url": retrieval.PDF_SOURCE_URL,
+            "source_pdf_sha256": sha256(b"source").hexdigest(),
+        }],
+        "report": {"status": "anomaly", "possible_causes": [],
+                   "recommended_checks": [{"text": "check", "evidence_ids": ["skf-p012-c01"]}]},
+        "latency_ms": 1, "token_usage": {},
+    }
+    assert evaluate.evaluate({"case-b": record})["cases"][1]["pass"]
+    record["evidence"][0]["source_pdf_sha256"] = "wrong"
+    tampered = evaluate.evaluate({"case-b": record})["cases"][1]
+    assert not tampered["evidence_source_valid"] and not tampered["pass"]

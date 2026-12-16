@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 
 from app.data import get_spec, sample_view
-from app.retrieval import evidence_hash_valid, search_vibration
+from app.retrieval import evidence_hash_valid, evidence_source_valid, search_vibration
 from app.storage import connect
 from app.workflow import run_analysis
 
@@ -64,6 +64,7 @@ def evaluate(records):
         )
         evidence_ids = {x["chunk_id"] for x in item["evidence"]}
         evidence_integrity_valid = all(evidence_hash_valid(x) for x in item["evidence"])
+        evidence_source_validity = all(evidence_source_valid(x) for x in item["evidence"])
         claims = report["possible_causes"] + report["recommended_checks"]
         citations_valid = all(x.get("evidence_ids") and set(x["evidence_ids"]) <= evidence_ids for x in claims)
         expected_status = report["status"] == expected
@@ -81,9 +82,10 @@ def evaluate(records):
             "token_usage": item["token_usage"],
             "citations_valid": bool(citations_valid),
             "evidence_integrity_valid": evidence_integrity_valid,
+            "evidence_source_valid": evidence_source_validity,
             "provenance_valid": provenance_valid,
             "detection_valid": detection_valid,
-            "pass": (expected_status and citations_valid and evidence_integrity_valid
+            "pass": (expected_status and citations_valid and evidence_integrity_valid and evidence_source_validity
                      and provenance_valid and detection_valid and empty_when_uncertain),
             "claims_for_human_review": claims,
             "evidence_for_human_review": item["evidence"],

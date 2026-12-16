@@ -1,6 +1,6 @@
 from hashlib import sha256
 
-from app import storage
+from app import retrieval, storage
 from app.workflow import DIAGNOSTIC_LIMITATION
 from scripts import evaluate_taper_cases as evaluation
 
@@ -96,7 +96,10 @@ def test_latest_failed_run_cannot_be_hidden_by_older_success(tmp_path, monkeypat
     assert result["cases"][1]["error_code"] == "llm_failed"
 
 
-def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
+def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch, tmp_path):
+    pdf = tmp_path / "manual.pdf"
+    pdf.write_bytes(b"source")
+    monkeypatch.setattr(retrieval, "PDF_PATH", pdf)
     source = {"source_name": "VIT taper bearing", "source_url": "https://zenodo.org/records/22109737",
               "source_md5": "official-md5", "source_file_id": "anonymous",
               "values_sha256": "hash", "sample_rate_hz": 12800,
@@ -109,6 +112,8 @@ def test_anomaly_evaluation_requires_diagnostic_boundary(monkeypatch):
               "report": {"status": "anomaly", "possible_causes": [],
                          "recommended_checks": [{"text": "inspect", "evidence_ids": ["p12"]}],
                          "limitations": []}}
+    record["evidence"][0].update({"source_url": retrieval.PDF_SOURCE_URL,
+                                   "source_pdf_sha256": sha256(b"source").hexdigest()})
     first = evaluation.evaluate({"case-e": record})["cases"][1]
     assert first["citations_valid"] and first["provenance_valid"] and first["detection_valid"]
     assert not first["diagnostic_boundary_valid"] and not first["pass"]

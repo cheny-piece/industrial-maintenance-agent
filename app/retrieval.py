@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PDF_PATH = ROOT / "data" / "raw" / "skf-troubleshooting.pdf"
 INDEX_DIR = ROOT / "indexes" / "skf"
 MODEL_NAME = "BAAI/bge-small-en-v1.5"
+PDF_SOURCE_URL = "https://cdn.skfmediahub.skf.com/api/public/093168a92d25cc46/pdf_preview_medium/093168a92d25cc46_pdf_preview_medium.pdf"
 VIBRATION_QUERY = "Symptom C excessive vibration levels possible causes and solutions"
 START_PAGE = 8
 END_PAGE = 26
@@ -25,6 +26,14 @@ def evidence_hash_valid(item: dict) -> bool:
     digest = item.get("text_hash")
     return (isinstance(text, str) and isinstance(digest, str)
             and hashlib.sha256(text.encode("utf-8")).hexdigest() == digest)
+
+
+def evidence_source_valid(item: dict, pdf_path=None) -> bool:
+    path = pdf_path or PDF_PATH
+    return (item.get("source_url") == PDF_SOURCE_URL
+            and isinstance(item.get("source_pdf_sha256"), str)
+            and path.is_file()
+            and item["source_pdf_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest())
 
 
 def _vibration_column(layout: str) -> str:
@@ -120,7 +129,8 @@ def search(query: str, top_k: int = 4, index_dir: Path = INDEX_DIR, embedder=Non
     query_vector /= query_norm
     scores = vectors @ query_vector
     indices = np.argsort(scores)[::-1][:top_k]
-    return [{**chunks[int(i)], "score": float(scores[i])} for i in indices]
+    return [{**chunks[int(i)], "score": float(scores[i]), "source_url": PDF_SOURCE_URL,
+             "source_pdf_sha256": meta["pdf_sha256"]} for i in indices]
 
 
 def search_vibration() -> list[dict]:

@@ -39,6 +39,9 @@ def test_search_returns_traceable_page_and_rejects_stale_index(tmp_path, monkeyp
     assert matches[0]["chunk_id"] == "p12-c1"
     assert matches[0]["page_number"] == 12
     assert matches[0]["score"] == pytest.approx(1.0)
+    assert matches[0]["source_url"] == retrieval.PDF_SOURCE_URL
+    assert retrieval.evidence_source_valid(matches[0], pdf)
+    assert not retrieval.evidence_source_valid({**matches[0], "source_pdf_sha256": "wrong"}, pdf)
 
     changed = [dict(item) for item in chunks]
     changed[0]["text"] = "changed manual text"

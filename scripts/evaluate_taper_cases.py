@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from app.data import get_spec, sample_view
-from app.retrieval import evidence_hash_valid
+from app.retrieval import evidence_hash_valid, evidence_source_valid
 from app.storage import connect
 from app.workflow import DIAGNOSTIC_LIMITATION, run_analysis
 
@@ -46,6 +46,7 @@ def evaluate(records: dict) -> dict:
         claims = report.get("possible_causes", []) + report.get("recommended_checks", [])
         evidence_ids = {entry["chunk_id"] for entry in result.get("evidence", [])}
         evidence_integrity_valid = all(evidence_hash_valid(entry) for entry in result.get("evidence", []))
+        evidence_source_validity = all(evidence_source_valid(entry) for entry in result.get("evidence", []))
         citations_valid = (expected == "normal" or bool(claims)) and all(
             bool(claim.get("evidence_ids")) and set(claim["evidence_ids"]) <= evidence_ids
             for claim in claims
@@ -66,7 +67,8 @@ def evaluate(records: dict) -> dict:
         question_valid = result.get("question") == spec.default_question
         diagnostic_boundary_valid = expected == "normal" or DIAGNOSTIC_LIMITATION in report.get("limitations", [])
         passed = (result["run_status"] == "completed" and report.get("status") == expected
-                  and question_valid and citations_valid and evidence_integrity_valid and provenance_valid and detection_valid
+                  and question_valid and citations_valid and evidence_integrity_valid and evidence_source_validity
+                  and provenance_valid and detection_valid
                   and diagnostic_boundary_valid)
         cases.append({
             "sample_id": sample_id,
@@ -79,6 +81,7 @@ def evaluate(records: dict) -> dict:
             "source": result.get("source"),
             "citations_valid": citations_valid,
             "evidence_integrity_valid": evidence_integrity_valid,
+            "evidence_source_valid": evidence_source_validity,
             "provenance_valid": provenance_valid,
             "detection_valid": detection_valid,
             "question_valid": question_valid,
@@ -126,6 +129,8 @@ def render_review_packet(result: dict) -> str:
         lines += ["", "### 引用原文", ""]
         for evidence in case["evidence_for_human_review"]:
             lines += [f"#### {evidence['chunk_id']} · PDF 第 {evidence['page_number']} 页", "",
+                      f"- 手册来源：{evidence['source_url']}",
+                      f"- 手册 PDF SHA-256：`{evidence['source_pdf_sha256']}`", "",
                       evidence["text"], ""]
         if not case["evidence_for_human_review"]:
             lines += ["无引用片段。", ""]
