@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import math
+import re
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +39,37 @@ def evidence_source_valid(item: dict, pdf_path=None) -> bool:
             and isinstance(item.get("source_pdf_sha256"), str)
             and path.is_file()
             and item["source_pdf_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+def _tokenize(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _bm25_scores(query: str, chunks: list[dict], k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    query_terms = _tokenize(query)
+    n_docs = len(chunks)
+    if not query_terms or n_docs == 0:
+        return np.zeros(n_docs, dtype=np.float32)
+    doc_tokens = [_tokenize(item["text"]) for item in chunks]
+    avgdl = sum(len(toks) for toks in doc_tokens) / n_docs
+    if avgdl == 0:
+        return np.zeros(n_docs, dtype=np.float32)
+    doc_freqs = Counter(term for toks in doc_tokens for term in set(toks))
+    scores = np.zeros(n_docs, dtype=np.float32)
+    for idx, toks in enumerate(doc_tokens):
+        tf = Counter(toks)
+        dl = len(toks)
+        score = 0.0
+        for term in query_terms:
+            freq = tf.get(term, 0)
+            if freq == 0:
+                continue
+            df = doc_freqs[term]
+            idf = math.log((n_docs - df + 0.5) / (df + 0.5) + 1.0)
+            denom = freq + k1 * (1.0 - b + b * dl / avgdl)
+            score += idf * (freq * (k1 + 1.0)) / denom
+        scores[idx] = score
+    return scores
 
 
 def _vibration_column(layout: str) -> str:
@@ -133,10 +167,23 @@ def search(query: str, top_k: int = DEFAULT_TOP_K, min_score: float = MIN_SCORE,
         raise ValueError("查询 embedding 无效")
     query_vector /= query_norm
     scores = vectors @ query_vector
-    indices = np.argsort(scores)[::-1][:top_k]
-    return [{**chunks[int(i)], "score": float(scores[i]), "source_url": PDF_SOURCE_URL,
+    bm25 = _bm25_scores(query, chunks)
+    dense_ranks = np.empty(len(chunks), dtype=np.int64)
+    dense_ranks[np.argsort(scores)[::-1]] = np.arange(1, len(chunks) + 1)
+    rrf = 1.0 / (60.0 + dense_ranks)
+    if np.any(bm25 > 0):
+        bm25_ranks = np.empty(len(chunks), dtype=np.int64)
+        bm25_ranks[np.argsort(bm25)[::-1]] = np.arange(1, len(chunks) + 1)
+        rrf = np.where(bm25 > 0, rrf + 1.0 / (60.0 + bm25_ranks), rrf)
+    order = sorted(
+        (i for i in range(len(chunks)) if float(scores[i]) >= min_score),
+        key=lambda i: (float(rrf[i]), float(scores[i])),
+        reverse=True,
+    )[:top_k]
+    return [{**chunks[int(i)], "score": float(scores[i]), "bm25_score": float(bm25[i]),
+             "rrf_score": float(rrf[i]), "source_url": PDF_SOURCE_URL,
              "source_pdf_sha256": meta["pdf_sha256"]}
-            for i in indices if float(scores[i]) >= min_score]
+            for i in order]
 
 
 def search_vibration(min_score: float = MIN_SCORE) -> list[dict]:

@@ -12,7 +12,7 @@ from uuid import uuid4
 import httpx
 from langgraph.graph import END, START, StateGraph
 
-from app.data import detection, get_spec, sample_view
+from app.data import SAMPLE_RATE_HZ, TAPER_RATE_HZ, TaperSpec, detection, get_spec, get_window, sample_view, spectral_summary
 from app.llm_errors import chained_failure_detail, retryable
 from app.retrieval import search_vibration
 from app.storage import save_analysis
@@ -29,6 +29,7 @@ class AgentState(TypedDict, total=False):
     sample_id: str
     question: str
     detection: dict
+    spectral: dict
     evidence: list
     report: dict
     error_code: str
@@ -69,8 +70,10 @@ def _insufficient(reason: str, result: dict = None) -> dict:
 
 
 def detect(state: AgentState) -> dict:
-    result = detection(get_spec(state["sample_id"]))
-    return {"detection": result}
+    spec = get_spec(state["sample_id"])
+    result = detection(spec)
+    rate = TAPER_RATE_HZ if isinstance(spec, TaperSpec) else SAMPLE_RATE_HZ
+    return {"detection": result, "spectral": spectral_summary(get_window(spec), rate)}
 
 
 def route_after_detect(state: AgentState) -> str:
@@ -119,6 +122,7 @@ def _request_report(state: AgentState) -> tuple[dict, dict, str]:
     prompt = {
         "question": state["question"],
         "detection": state["detection"],
+        "spectral_summary": state.get("spectral"),
         "manual_evidence": evidence,
     }
     messages = [
@@ -235,6 +239,7 @@ def run_analysis(sample_id: str, question: str) -> dict:
         "source": source,
         "run_status": run_status,
         "detection": state.get("detection"),
+        "spectral": state.get("spectral"),
         "evidence": state.get("evidence", []),
         "report": state.get("report"),
         "error_code": error_code,

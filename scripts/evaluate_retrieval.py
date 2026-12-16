@@ -10,6 +10,7 @@ OUT = Path(__file__).resolve().parents[1] / "logs" / "retrieval_evaluation.json"
 
 IN_SCOPE_QUERIES = [
     {"query": VIBRATION_QUERY, "expected_pages": [12]},
+    {"query": "Table 1c excessive vibration", "expected_pages": [12]},
     {"query": "What should be checked when bearing vibration is elevated?", "expected_pages": [8, 9, 12]},
     {"query": "Monitoring noise and vibration in rolling bearings", "expected_pages": [9]},
     {"query": "Bearing excessive temperature causes and troubleshooting", "expected_pages": [10, 11, 23]},
