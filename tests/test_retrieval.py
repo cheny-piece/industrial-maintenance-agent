@@ -92,16 +92,28 @@ def test_search_filters_results_below_min_score(tmp_path, monkeypatch):
 
 def test_evaluate_retrieval_reports_in_scope_and_out_of_scope_pass():
     def fake_search(query, top_k=4, min_score=0.65):
-        if "PostgreSQL" in query or "financial" in query or "剩余寿命" in query or "样本振动偏高" in query:
-            raw = [{"page_number": 24, "score": 0.51}]
-            return [r for r in raw if r["score"] >= min_score]
-        page = 9 if "Monitoring" in query else (11 if "temperature" in query else 12)
-        return [{"page_number": page, "score": 0.77}]
+        if any(term in query for term in ("PostgreSQL", "financial", "剩余寿命", "天气")):
+            return []
+        if "温度" in query or "temperature" in query:
+            return [{"page_number": 11, "score": 0.77}]
+        if "Monitoring" in query:
+            return [{"page_number": 9, "score": 0.77}]
+        return [{"page_number": 12, "score": 0.77}]
 
-    report = evaluate_retrieval.evaluate(min_score=0.65, top_k=4, search_fn=fake_search)
+    report = evaluate_retrieval.evaluate(
+        min_score=0.65, top_k=4, search_fn=fake_search, question_search_fn=fake_search
+    )
     assert report["automatic_pass"]
     assert all(r["pass"] for r in report["in_scope"])
+    assert all(r["pass"] for r in report["in_scope_chinese"])
     assert all(r["pass"] for r in report["out_of_scope"])
+
+
+def test_normalize_query_gates_prohibited_and_unmapped_chinese_queries():
+    assert "excessive vibration" in retrieval.normalize_query("样本振动偏高，该检查什么？")
+    assert "excessive temperature" in retrieval.normalize_query("轴承温度过高怎么办？")
+    assert retrieval.normalize_query("轴承剩余寿命还有多久？") == ""
+    assert retrieval.normalize_query("今天北京天气怎么样？") == ""
 
 
 def test_hybrid_search_boosts_exact_keyword_match(tmp_path, monkeypatch):

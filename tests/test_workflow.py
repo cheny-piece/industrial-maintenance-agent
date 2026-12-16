@@ -105,3 +105,33 @@ def test_verify_rejects_observed_unsupported_causal_direction():
     report = workflow.verify(state)["report"]
     assert report["status"] == "insufficient_evidence"
     assert report["possible_causes"] == []
+
+
+def test_controlled_chinese_question_retrieves_or_rejects_safely(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(storage, "DB_PATH", tmp_path / "analyses.db")
+    data.load_signal.cache_clear()
+    data.baseline.cache_clear()
+    savemat(tmp_path / "97.mat", {"X097_DE_time": np.ones(data.WINDOW_SIZE * 11) * 0.1})
+    savemat(tmp_path / "105.mat", {"X105_DE_time": np.ones(data.WINDOW_SIZE * 2) * 0.4})
+    monkeypatch.setattr(workflow, "search_for_question", lambda q: [] if "天气" in q else [
+        {"chunk_id": "p12-c1", "page_number": 12, "text": "Excessive vibration: inspect bearing fit."}
+    ])
+    monkeypatch.setattr(workflow, "_config", lambda name, default="": "test-key" if name == "DEEPSEEK_API_KEY" else default)
+    monkeypatch.setattr(workflow, "_request_report", lambda state: (
+        {"status": "anomaly", "observations": ["振动升高"], "possible_causes": [],
+         "recommended_checks": [{"text": "检查轴承配合", "evidence_ids": ["p12-c1"]}], "limitations": []},
+        {"input_tokens": 10, "output_tokens": 10}, "test-model",
+    ))
+    try:
+        rejected = workflow.run_analysis("case-b", "今天北京天气怎么样？")
+        assert rejected["report"]["status"] == "insufficient_evidence"
+        assert rejected["evidence"] == []
+        assert rejected["model_id"] is None
+
+        accepted = workflow.run_analysis("case-b", "振动偏高和配合松动怎么排查？")
+        assert accepted["report"]["status"] == "anomaly"
+        assert accepted["evidence"][0]["chunk_id"] == "p12-c1"
+    finally:
+        data.load_signal.cache_clear()
+        data.baseline.cache_clear()
